@@ -145,6 +145,9 @@ function render() {
     renderActivate(); renderRenewals(); renderTeachers(); renderPayments();
 }
 
+// v44: آخر يوم في عرض الشهر (لازم يطابق app_settings.offer_until في قاعدة البيانات)
+const OFFER_UNTIL = new Date('2026-12-31T23:59:59+02:00').getTime();
+
 // ============================================================ تفعيل اشتراك
 function freshForm(t, plan) {
     const p = plan || (t && t.plan) || 'pro';
@@ -187,12 +190,16 @@ function renderActivate() {
         return;
     }
     const f = B.f;
-    const startYmd = f.startsDirty && f.starts_at ? f.starts_at : ymd(t.default_start || new Date());
+    // v44: الاحترافية المدفوعة في شهر العرض بتبدأ على طول (والفترة المجانية بتخلص ساعتها) — نفس billing_activate في قاعدة البيانات
+    const isOffer = f.plan === 'pro' && f.kind === 'payment' && new Date(`${f.paid_at || today()}T12:00:00+02:00`).getTime() <= OFFER_UNTIL;
+    const offerStart = t.state === 'paid' && t.paid_until && new Date(t.paid_until).getTime() > Date.now() ? t.paid_until : new Date();
+    const defStart = isOffer ? offerStart : (t.default_start || new Date());
+    const startYmd = f.startsDirty && f.starts_at ? f.starts_at : ymd(defStart);
     const months = f.period === 'custom' ? (Number(f.months) || 0) : PERIODS[f.period][1];
     const extra = Number(f.extra_days) || 0;
     const endYmd = startYmd ? addPeriod(startYmd, months, extra) : '';
     const tooMany = f.plan === 'starter' && PLANS.starter.students && Number(t.students) > PLANS.starter.students;
-    const startsLater = !f.startsDirty && t.default_start && new Date(t.default_start).getTime() > Date.now() + 864e5;
+    const startsLater = !f.startsDirty && !isOffer && t.default_start && new Date(t.default_start).getTime() > Date.now() + 864e5;
     const hist = (B.payments || []).filter((p) => String(p.user_id) === String(t.id));
     const r = B.lastResult;
     const waOk = r && waLink(t.phone, `أهلًا يا ${String(t.name || '').split(' ')[0]} 🌷 تم تفعيل اشتراكك في Teachers Manager ✅\nالباقة: ${planName(r.plan)}\nلحد: ${dLong(r.paid_until)}\nشكرًا لثقتك 🙏`);
@@ -238,7 +245,8 @@ function renderActivate() {
 
             <div class="bl-sum">هيتفعّل لـ <b>${esc(t.name)}</b>: الباقة <b>${esc(planName(f.plan))}</b> · ${esc(f.period === 'custom' ? `${nf(months)} شهر${extra ? ` و${nf(extra)} يوم` : ''}` : PERIODS[f.period][0])}<br>
                 من <b>${ymdLong(startYmd)}</b> لحد <b>${ymdLong(endYmd)}</b>${f.kind === 'payment' ? ` · <b>${money(Number(AR_DIGITS(f.amount).replace(/[^\d.]/g, '')) || 0)}</b>` : ' · <b>هدية</b>'}
-                ${startsLater ? '<br><small>📌 بيبدأ بعد آخر يوم في اشتراكه أو فترته المجانية، فمش هيخسر ولا يوم.</small>' : ''}</div>
+                ${startsLater ? '<br><small>📌 بيبدأ بعد آخر يوم في اشتراكه أو فترته المجانية، فمش هيخسر ولا يوم.</small>' : ''}
+                ${isOffer && !f.startsDirty ? '<br><small>🎁 عرض الشهر: الاشتراك بيبدأ من النهارده والفترة المجانية بتخلص (الاحترافية بسعر البداية سنة كاملة).</small>' : ''}</div>
             ${f.err ? `<div class="err" style="margin-top:10px">${esc(f.err)}</div>` : ''}
             <button class="btn solid bl-go" data-go type="button" ${f.busy ? 'disabled' : ''}>${f.busy ? 'جاري التفعيل…' : (f.kind === 'gift' ? '🎁 فعّلي الهدية' : '✓ فعّلي الاشتراك')}</button>
         </div>
