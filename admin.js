@@ -476,6 +476,10 @@ const VPLACES = [
     ['groups', 'المجموعات'], ['billing', 'الدفع والحسابات'], ['books', 'المكتبة'], ['books:upload', 'المكتبة — رفع كتاب'], ['mushaf', 'المصحف'],
     ['games', 'ألعاب الحصة'], ['games:create', 'الألعاب — عمل لعبة'], ['settings', 'الإعدادات'], ['subscription', 'الاشتراك'], ['income', 'الدخل']];
 const vLabel = (k) => (VPLACES.find((x) => x[0] === k) || [k, k])[1];
+// v45: الشرح للموبايل ولا للكمبيوتر (المدرس بيشوف شروحات جهازه بس في أماكنها)
+const VDEV = [['all', '📱💻 الاتنين'], ['mobile', '📱 الموبايل بس'], ['desktop', '💻 الكمبيوتر/اللابتوب بس']];
+const vDev = (d) => (d === 'mobile' ? '📱 موبايل' : d === 'desktop' ? '💻 كمبيوتر' : '📱💻 الاتنين');
+let vFilter = 'all-list';
 function ytId(url) {
     const v = String(url || '').trim();
     if (/^[\w-]{11}$/.test(v)) return v;
@@ -496,6 +500,8 @@ function videoForm(v) {
         <input type="text" data-vf="title" maxlength="140" value="${esc(v.title || '')}" placeholder="مثلًا: إزاي تسجّل حصة في دقيقة">
         <label class="vd-l">وصف قصير <small>(اختياري)</small></label>
         <textarea data-vf="description" rows="2" maxlength="400">${esc(v.description || '')}</textarea>
+        <label class="vd-l">الشرح ده للموبايل ولا للكمبيوتر؟ <small>(المدرس بيشوف شروحات جهازه بس، و"الاتنين" بيظهر للكل)</small></label>
+        <div class="vd-devs" role="radiogroup">${VDEV.map(([k, l]) => `<label class="vd-pl ${(v.device || 'all') === k ? 'on' : ''}"><input type="radio" name="vd-dev" value="${k}" ${(v.device || 'all') === k ? 'checked' : ''}> ${l}</label>`).join('')}</div>
         <label class="vd-l">يظهر فين في البرنامج؟ <small>(اختاري مكان أو أكتر — أول مكان هو الأساسي)</small></label>
         <div class="vd-places">${VPLACES.map(([k, l]) => `<label class="vd-pl ${places.has(k) ? 'on' : ''}"><input type="checkbox" value="${k}" ${places.has(k) ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</div>
         <div class="vd-row">
@@ -525,41 +531,52 @@ function renderVideos() {
 .vd-prev{border:1px dashed var(--line);border-radius:12px;min-height:80px;display:flex;align-items:center;justify-content:center;color:var(--ink3);font-size:13px;overflow:hidden;max-width:320px}.vd-prev img{width:100%;display:block}
 .vd-places{display:flex;flex-wrap:wrap;gap:6px}.vd-pl{display:inline-flex;gap:5px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12.5px;cursor:pointer;background:#fff}.vd-pl.on{border-color:var(--primary);background:#F1EDF6;color:var(--primary);font-weight:600}
 .vd-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px}.vd-row input[type=text],.vd-row input[type=number]{border:1px solid var(--line);border-radius:8px;padding:5px 8px;width:90px}
-.vd-chk{display:inline-flex;gap:6px;align-items:center}`;
+.vd-chk{display:inline-flex;gap:6px;align-items:center}
+.vd-devs{display:flex;flex-wrap:wrap;gap:6px}.vd-devs input{accent-color:var(--primary)}
+.vd-dev{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;border-radius:999px;padding:1px 8px;background:#F1EDF6;color:var(--primary);align-self:flex-start}
+.vd-dev.mobile{background:#E8F4FD;color:#1565C0}.vd-dev.desktop{background:#FFF3E0;color:#A35200}
+.vd-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}.vd-tabs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 12px;font:inherit;font-size:12.5px;cursor:pointer}.vd-tabs button.on{background:var(--primary);color:#fff;border-color:var(--primary)}`;
         document.head.appendChild(st);
     }
-    const list = videos || [];
+    const all = videos || [];
+    const devOf = (v) => v.device || 'all';
+    const list = vFilter === 'all-list' ? all : all.filter((v) => devOf(v) === vFilter || (vFilter !== 'all' && devOf(v) === 'all'));
+    const cnt = (d) => all.filter((v) => devOf(v) === d || (d !== 'all' && devOf(v) === 'all')).length;
     P.innerHTML = `${vEdit ? videoForm(vEdit) : ''}
         <div class="card">
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
-                <h3 style="margin:0">🎬 الشروحات (${list.length})</h3>
+                <h3 style="margin:0">🎬 الشروحات (${all.length})</h3>
                 ${vEdit ? '' : '<button type="button" class="btn solid" data-vnew style="margin-inline-start:auto">+ شرح جديد</button>'}
             </div>
-            <p class="note" style="margin:0 0 10px">ارفعي الفيديو على يوتيوب (عام أو "غير مدرج")، وحطي اللينك هنا واختاري مكانه. المدرس بيشوف زرار صغير "▶ شرح" في الصفحة دي، وبيتفرج في مشغّل صغير وهو شغال، وكل الشروحات في صفحة "الشروحات".</p>
+            <p class="note" style="margin:0 0 10px">ارفعي الفيديو على يوتيوب (عام أو "غير مدرج")، وحطي اللينك هنا واختاري جهازه ومكانه. المدرس بيشوف زرار صغير "▶ شرح" في الصفحة دي (شروحات الموبايل على الموبايل، وشروحات الكمبيوتر على الكمبيوتر)، وكل الشروحات في صفحة "الشروحات".</p>
+            ${all.length ? `<div class="vd-tabs" role="tablist">${[['all-list', `الكل (${all.length})`], ['mobile', `📱 اللي بيظهر على الموبايل (${cnt('mobile')})`], ['desktop', `💻 اللي بيظهر على الكمبيوتر (${cnt('desktop')})`]].map(([k, l]) => `<button type="button" data-vtab="${k}" class="${vFilter === k ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}
             ${videos == null ? '<div class="loading">جاري التحميل…</div>' : !list.length ? '<div class="empty">لسه مفيش شروحات. ابدئي بشرح "أول مرة في البرنامج".</div>' : `<div class="vd-grid">${list.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0)).map((v) => { const id = ytId(v.url || v.youtube_id); return `<div class="vd-card ${v.active === false ? 'off' : ''}" data-vid="${esc(v.id)}">
                 <img src="https://i.ytimg.com/vi/${id}/mqdefault.jpg" alt="" loading="lazy">
-                <div class="bd"><b>${esc(v.title)}</b><div class="meta">${esc((v.places || []).map(vLabel).join(' · ') || 'من غير مكان')}</div>
+                <div class="bd"><span class="vd-dev ${esc(v.device || 'all')}">${vDev(v.device)}</span><b>${esc(v.title)}</b><div class="meta">${esc((v.places || []).map(vLabel).join(' · ') || 'من غير مكان')}</div>
                     <div class="meta">${v.active === false ? '🙈 مخفي · ' : ''}${v.views ? `👁 ${nf(v.views)} مشاهدة` : 'لسه محدش اتفرج'}${v.duration ? ` · ${esc(v.duration)}` : ''}</div></div>
                 <div class="ac"><button type="button" class="btn sm" data-vedit>✏️ تعديل</button><a class="btn sm" href="https://youtu.be/${id}" target="_blank" rel="noopener">▶ يوتيوب</a></div></div>`; }).join('')}</div>`}
         </div>`;
-    const nb = P.querySelector('[data-vnew]'); if (nb) nb.addEventListener('click', () => { vEdit = { places: [], active: true }; renderVideos(); P.scrollIntoView({ behavior: 'smooth' }); });
+    P.querySelectorAll('[data-vtab]').forEach((b) => b.addEventListener('click', () => { vFilter = b.dataset.vtab; renderVideos(); }));
+    const nb = P.querySelector('[data-vnew]'); if (nb) nb.addEventListener('click', () => { vEdit = { places: [], active: true, device: 'all' }; renderVideos(); P.scrollIntoView({ behavior: 'smooth' }); });
     P.querySelectorAll('[data-vedit]').forEach((b) => b.addEventListener('click', () => { vEdit = { ...(videos.find((x) => x.id === b.closest('[data-vid]').dataset.vid) || {}) }; renderVideos(); window.scrollTo({ top: P.offsetTop - 60, behavior: 'smooth' }); }));
     const form = P.querySelector('.vd-form');
     if (!form) return;
     const val = (k) => form.querySelector(`[data-vf="${k}"]`);
     val('url').addEventListener('input', () => { const id = ytId(val('url').value); form.querySelector('[data-vprev]').innerHTML = id ? `<img src="https://i.ytimg.com/vi/${id}/mqdefault.jpg" alt="">` : '<span>اللينك ده مش لينك يوتيوب</span>'; });
-    form.querySelectorAll('.vd-pl input').forEach((c) => c.addEventListener('change', () => c.closest('.vd-pl').classList.toggle('on', c.checked)));
+    form.querySelectorAll('.vd-places .vd-pl input').forEach((c) => c.addEventListener('change', () => c.closest('.vd-pl').classList.toggle('on', c.checked)));
+    form.querySelectorAll('.vd-devs input').forEach((c) => c.addEventListener('change', () => form.querySelectorAll('.vd-devs .vd-pl').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked))));
     form.querySelector('[data-vcancel]').addEventListener('click', () => { vEdit = null; renderVideos(); });
     form.querySelector('[data-vsave]').addEventListener('click', async (e) => {
         const id = ytId(val('url').value);
         const title = val('title').value.trim();
-        const places = [...form.querySelectorAll('.vd-pl input:checked')].map((c) => c.value);
+        const places = [...form.querySelectorAll('.vd-places .vd-pl input:checked')].map((c) => c.value);
+        const device = (form.querySelector('.vd-devs input:checked') || {}).value || 'all';
         if (!id) { toast('حطي لينك يوتيوب صح'); val('url').focus(); return; }
         if (!title) { toast('اكتبي عنوان للشرح'); val('title').focus(); return; }
         if (!places.length) { toast('اختاري مكان واحد على الأقل'); return; }
         const btn = e.currentTarget; btn.disabled = true;
         try {
-            await api('video_save', { id: vEdit.id || undefined, youtube_id: id, url: val('url').value.trim(), title, description: val('description').value.trim(), places, duration: val('duration').value.trim(), sort: Number(val('sort').value) || 0, active: val('active').checked });
+            await api('video_save', { id: vEdit.id || undefined, youtube_id: id, url: val('url').value.trim(), title, description: val('description').value.trim(), places, duration: val('duration').value.trim(), sort: Number(val('sort').value) || 0, active: val('active').checked, device });
             toast('اتحفظ ✓ هيظهر للمدرسين خلال ساعات (أو فورًا لو فتحوا صفحة الشروحات)');
             vEdit = null; videos = null; loadVideos();
         } catch (err) { btn.disabled = false; if (err.message !== 'AUTH') toast(err.message); }
