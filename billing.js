@@ -50,15 +50,10 @@ const stateTag = (t) => { const s = STATES[t.state] || [t.state, 'mute']; return
 const AR_DIGITS = (s) => String(s || '').replace(/[٠-٩]/g, (c) => c.charCodeAt(0) - 1632).replace(/[۰-۹]/g, (c) => c.charCodeAt(0) - 1776);
 const norm = (s) => AR_DIGITS(s).toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
 const digits = (s) => AR_DIGITS(s).replace(/\D/g, '');
-function matches(t, q) {
-    const nq = norm(q); if (!nq) return true;
-    const dq = digits(q);
-    if (dq.length >= 4) {
-        const dp = digits(t.phone);
-        if (dp && (dp.includes(dq) || dp.slice(-9).includes(dq.slice(-9)))) return true;
-    }
-    return nq.split(' ').every((w) => norm(t.name).includes(w) || norm(t.email).includes(w) || digits(t.phone).includes(digits(w) || '#'));
-}
+// v46: البحث الموحّد (search.js) — الإيميل بالإيميل بس، الموبايل بالموبايل بس، والنتايج مترتبة بأحسن تطابق
+const S = window.TMSearch;
+function matches(t, q) { return S ? S.matches(t, q) : true; }
+const searchList = (list, q, limit) => (S ? S.filter(list, q, limit) : list);
 
 // ============================================================ الحالة
 const B = {
@@ -179,10 +174,12 @@ function renderActivate() {
         const show = () => {
             const v = q.value.trim();
             if (!v) { res.hidden = true; return; }
-            const list = (B.teachers || []).filter((x) => matches(x, v)).slice(0, 8);
+            const all = searchList(B.teachers || [], v);
+            const list = all.slice(0, 12);
             res.hidden = false;
-            res.innerHTML = !list.length ? '<div class="empty" style="padding:14px">مفيش مدرس بالبيانات دي</div>'
-                : list.map((x) => `<button type="button" class="bl-ri" data-id="${esc(x.id)}"><span><b>${esc(x.name)}</b><small>${esc([x.email, x.phone].filter(Boolean).join(' · '))}</small></span>${stateTag(x)}</button>`).join('');
+            res.innerHTML = !list.length ? `<div class="empty" style="padding:14px">مفيش مدرس بالبيانات دي${S && S.kind(v) === 'email' ? '. اتأكدي من الإيميل (من غير مسافات).' : ''}</div>`
+                : list.map((x) => `<button type="button" class="bl-ri" data-id="${esc(x.id)}"><span><b>${esc(x.name)}</b><small><span dir="ltr">${esc(x.email || '')}</span>${x.phone ? ` · <span dir="ltr">${esc(x.phone)}</span>` : ''}</small></span>${stateTag(x)}</button>`).join('')
+                  + (all.length > list.length ? `<div class="bl-more">و${nf(all.length - list.length)} نتيجة كمان… اكتبي أكتر عشان تحددي</div>` : '');
             $$('.bl-ri', res).forEach((b) => b.addEventListener('click', () => select(b.dataset.id, { scroll: false })));
         };
         q.addEventListener('input', show);
@@ -414,28 +411,36 @@ function renderTeachers() {
     fbox.innerHTML = T_FILTERS.map(([k, l, fn]) => { const n = list.filter(fn).length; return (k === 'over' && !n) ? '' : `<button class="chip ${B.tFilter === k ? 'active' : ''}" data-f="${k}">${l}<span class="c">${nf(n)}</span></button>`; }).join('')
         + `<input class="search" id="bl-ts" type="search" placeholder="ابحثي بالاسم أو الإيميل أو الرقم…" value="${esc(B.tSearch)}">`;
     const fn = (T_FILTERS.find(([k]) => k === B.tFilter) || T_FILTERS[0])[2];
-    const rows = list.filter(fn).filter((t) => matches(t, B.tSearch)).sort((a, b) => {
+    const q = String(B.tSearch || '').trim();
+    // v46: البحث بيدوّر في القايمة المختارة، ولو مالقاش يدوّر في الكل؛ ومترتب بأحسن تطابق
+    let inAll = false;
+    let rows = q ? searchList(list.filter(fn), q) : list.filter(fn).sort((a, b) => {
         // المشتركين بالأقرب للنهاية، الباقي بالأحدث تسجيلًا
         if (a.state === 'paid' && b.state === 'paid') return new Date(a.paid_until || 8.64e15) - new Date(b.paid_until || 8.64e15);
         return 0;
     });
-    lbox.innerHTML = !rows.length ? '<div class="card empty">مفيش مدرسين هنا</div>' : `<div class="table-wrap" style="max-height:560px"><table><thead><tr>
+    if (q && !rows.length && B.tFilter !== 'all') { rows = searchList(list, q); inAll = rows.length > 0; }
+    const shown = rows.slice(0, B.tLimit || 150);
+    lbox.innerHTML = !rows.length ? '<div class="card empty">مفيش مدرسين هنا</div>' : `${inAll ? '<div class="note" style="margin:0 0 8px">مالقيناش في القايمة دي، فدوّرنا في كل المدرسين 👇</div>' : ''}<div class="table-wrap" style="max-height:560px"><table class="bl-ttable"><thead><tr>
         <th>المدرس</th><th>الموبايل</th><th>الحالة</th><th>لحد</th><th>طلاب</th><th>دفع إجمالي</th><th>آخر دفعة</th><th></th></tr></thead><tbody>
-        ${rows.map((t) => {
+        ${shown.map((t) => {
             const end = t.state === 'trial' ? t.trial_ends_at : t.paid_until; const n = daysTo(end);
-            return `<tr class="click" data-id="${esc(t.id)}"><td><b>${esc(t.name)}</b>${t.deleting ? ' <span class="tag bad">حذف</span>' : ''}<br><small style="color:var(--ink3);direction:ltr;unicode-bidi:isolate">${esc(t.email || '')}</small></td>
-                <td style="direction:ltr;unicode-bidi:isolate;text-align:end">${esc(t.phone || '—')}</td>
-                <td>${stateTag(t)}</td>
-                <td>${end ? `${dShort(end)}${t.state === 'paid' && n <= 7 ? ` <span class="tag ${n <= 0 ? 'bad' : 'warn'}">${n <= 0 ? 'خلص' : `${nf(n)} يوم`}</span>` : ''}` : '—'}</td>
-                <td class="num">${nf(t.students)}${t.plan === 'starter' && t.state === 'paid' && Number(t.students) > (PLANS.starter.students || 1e9) ? ' ⚠️' : ''}</td>
-                <td class="num">${Number(t.total_paid) ? money(t.total_paid) : '—'}</td>
-                <td>${t.last_paid_at ? dShort(t.last_paid_at) : '—'}</td>
-                <td><button class="btn sm" data-pick="${esc(t.id)}" type="button">${t.state === 'paid' ? 'جدّدي / عدّلي' : 'فعّلي'}</button></td></tr>`;
+            return `<tr class="click" data-id="${esc(t.id)}"><td data-l="المدرس"><b>${esc(t.name)}</b>${t.deleting ? ' <span class="tag bad">حذف</span>' : ''}<br><small style="color:var(--ink3);direction:ltr;unicode-bidi:isolate">${esc(t.email || '')}</small></td>
+                <td data-l="الموبايل" style="direction:ltr;unicode-bidi:isolate;text-align:end">${esc(t.phone || '—')}</td>
+                <td data-l="الحالة">${stateTag(t)}</td>
+                <td data-l="لحد">${end ? `${dShort(end)}${t.state === 'paid' && n <= 7 ? ` <span class="tag ${n <= 0 ? 'bad' : 'warn'}">${n <= 0 ? 'خلص' : `${nf(n)} يوم`}</span>` : ''}` : '—'}</td>
+                <td data-l="طلاب" class="num">${nf(t.students)}${t.plan === 'starter' && t.state === 'paid' && Number(t.students) > (PLANS.starter.students || 1e9) ? ' ⚠️' : ''}</td>
+                <td data-l="دفع إجمالي" class="num">${Number(t.total_paid) ? money(t.total_paid) : '—'}</td>
+                <td data-l="آخر دفعة">${t.last_paid_at ? dShort(t.last_paid_at) : '—'}</td>
+                <td class="t-act"><button class="btn sm" data-pick="${esc(t.id)}" type="button">${t.state === 'paid' ? 'جدّدي / عدّلي' : 'فعّلي'}</button></td></tr>`;
         }).join('')}</tbody></table></div>
+        ${rows.length > shown.length ? `<button class="btn" id="bl-tmore" type="button" style="margin-top:8px;width:100%">اعرضي ${nf(Math.min(150, rows.length - shown.length))} كمان (من ${nf(rows.length - shown.length)} باقيين)</button>` : ''}
         ${src(`${nf(rows.length)} مدرس · <code>profiles</code> + <code>subscriptions</code> + <code>subscription_payments</code>`)}`;
-    $$('.chip', fbox).forEach((b) => b.addEventListener('click', () => { B.tFilter = b.dataset.f; renderTeachers(); }));
+    $$('.chip', fbox).forEach((b) => b.addEventListener('click', () => { B.tFilter = b.dataset.f; B.tLimit = 150; renderTeachers(); }));
+    const more = $('#bl-tmore'); if (more) more.addEventListener('click', () => { B.tLimit = (B.tLimit || 150) + 150; renderTeachers(); });
     const s = $('#bl-ts');
-    s.addEventListener('input', () => { B.tSearch = s.value; const pos = s.selectionStart; renderTeachers(); const n = $('#bl-ts'); n.focus(); n.setSelectionRange(pos, pos); });
+    let tmr = null;
+    s.addEventListener('input', () => { B.tSearch = s.value; B.tLimit = 150; clearTimeout(tmr); tmr = setTimeout(() => { const pos = s.selectionStart; renderTeachers(); const n = $('#bl-ts'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* تجاهل */ } }, 150); });
     $$('tr.click', lbox).forEach((tr) => tr.addEventListener('click', () => select(tr.dataset.id)));
 }
 
@@ -531,6 +536,7 @@ css.textContent = `
 .bl-top { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }
 @media (max-width: 960px) { .bl-top { grid-template-columns: 1fr; } }
 .bl-search { position: relative; }
+.bl-more { padding: 10px 14px; font-size: 12.5px; color: var(--ink3); text-align: center; border-top: 1px dashed var(--line); }
 .bl-q { width: 100%; max-width: none; font-size: 15px; padding: 10px 14px; }
 .bl-res { position: absolute; inset-inline: 0; top: calc(100% + 4px); background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(41,37,45,.12); z-index: 20; max-height: 360px; overflow-y: auto; }
 .bl-ri { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--line); background: none; cursor: pointer; text-align: start; }

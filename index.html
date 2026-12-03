@@ -237,11 +237,29 @@ img, svg, video, iframe { max-width: 100%; }
 @media (max-width: 600px) {
     .top { position: static; }
     .top-in { padding: 8px 10px; gap: 8px; }
-    .top-actions { width: 100%; margin: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+    .top-actions { width: 100%; margin: 0; flex-wrap: wrap; gap: 6px; }
     .top-actions::-webkit-scrollbar, .goalbar::-webkit-scrollbar { display: none; }
     .top-actions > * { flex-shrink: 0; }
-    .goalbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 0 10px 8px; }
-    .goalbar > * { flex-shrink: 0; }
+    .goalbar { flex-wrap: wrap; padding: 0 10px 8px; }
+    .goalbar > * { flex-shrink: 1; min-width: 0; white-space: normal; }
+    /* v46: الهيدر: كل الأزرار ظاهرة (كان بعضها مستخبي برّه الشاشة) */
+    .top-actions .pill { flex: 1 1 100%; justify-content: center; }
+    .top-actions #range { flex: 1 1 100%; min-width: 0; }
+    .top-actions .btn { flex: 1 1 0; min-width: 0; padding-inline: 8px; white-space: nowrap; }
+    /* v46: جدول المدرسين ← كروت على الموبايل */
+    .t-table thead, .bl-ttable thead, .m-cards thead { display: none; }
+    .t-table, .t-table tbody, .bl-ttable, .bl-ttable tbody, .m-cards, .m-cards tbody { display: block; }
+    .t-table tr, .bl-ttable tr, .m-cards tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; padding: 12px; border-bottom: 1px solid var(--line); }
+    .t-table td, .bl-ttable td, .m-cards td { display: block; padding: 0; border: 0; white-space: normal; min-width: 0; font-size: 13px; }
+    .t-table td[data-l]::before, .bl-ttable td[data-l]::before, .m-cards td[data-l]::before { content: attr(data-l); display: block; font-size: 11px; color: var(--ink3); font-weight: 600; }
+    .t-table td:first-child, .bl-ttable td:first-child { grid-column: 1 / -1; font-size: 14.5px; }
+    .t-table td:first-child::before, .bl-ttable td:first-child::before { display: none; }
+    .t-table td.t-act, .bl-ttable td.t-act { grid-column: 1 / -1; }
+    .t-table td.t-act:empty { display: none; }
+    .t-table td.t-act .btn, .bl-ttable td.t-act .btn { width: 100%; justify-content: center; }
+    .bl-ttable td[data-l="الموبايل"] { text-align: start !important; }
+    .m-cards td.m-full { grid-column: 1 / -1; overflow-wrap: anywhere; word-break: break-word; }
+    .table-wrap:has(.bl-ttable), .table-wrap:has(.t-table), .table-wrap:has(.m-cards) { max-height: none !important; overflow: visible; }
     .wrap { padding: 0 10px 40px; }
     .tabs { position: sticky; top: 0; z-index: 45; background: var(--bg); margin: 0 -10px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
     .card { padding: 12px; }
@@ -363,6 +381,7 @@ img, svg, video, iframe { max-width: 100%; }
 <div id="drawer-root"></div>
 
 <script src="config.js"></script>
+<script src="search.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 (() => {
@@ -628,38 +647,60 @@ function riskTag(r) {
     const cls = /أسبوعين|ما فتحش|أخطاء/.test(r) ? 'bad' : 'warn';
     return `<span class="tag ${cls}">${esc(r)}</span>`;
 }
+// v46: الإيميلات من جدول الاشتراكات (قايمة المدرسين نفسها مافيهاش إيميل) عشان البحث بالإيميل يشتغل
+let emailsLoading = null;
+function ensureTeacherEmails() {
+    if (!state.teachers || state.teachersEmails || emailsLoading || !window.TMBilling) return;
+    emailsLoading = window.TMBilling.teachers().then((billing) => {
+        const byId = new Map((billing || []).map((b) => [String(b.id), b]));
+        (state.teachers || []).forEach((t) => { const b = byId.get(String(t.id)); if (b) { if (!t.email) t.email = b.email; if (!t.phone) t.phone = b.phone; } });
+        state.teachersEmails = true;
+        if (current === 'teachers' && state.tSearch.trim()) renderTeachers();
+    }).catch(() => {}).finally(() => { emailsLoading = null; });
+}
 function renderTeachers() {
     const list = state.teachers;
     if (!list) return;
+    ensureTeacherEmails();
     const counts = Object.fromEntries(T_FILTERS.map(([k, , fn]) => [k, list.filter(fn).length]));
     // أول فتح: لو مفيش حد محتاج متابعة نعرض الكل بدل قايمة فاضية
     if (!state.tTouched && state.tFilter === 'risk' && !counts.risk) state.tFilter = 'all';
     $('#t-filters').innerHTML = T_FILTERS.map(([k, l]) => `<button class="chip ${state.tFilter === k ? 'active' : ''}" data-f="${k}">${l}<span class="c">${nf(counts[k])}</span></button>`).join('')
-        + `<input class="search" id="t-search" type="search" placeholder="ابحثي باسم المدرس أو رقمه…" value="${esc(state.tSearch)}">`;
+        + `<input class="search" id="t-search" type="search" placeholder="ابحثي بالاسم أو الإيميل أو الرقم…" value="${esc(state.tSearch)}">`;
     const fn = (T_FILTERS.find(([k]) => k === state.tFilter) || T_FILTERS[4])[2];
-    const q = state.tSearch.trim().toLowerCase();
-    const rows = list.filter(fn).filter((t) => !q || String(t.name || '').toLowerCase().includes(q) || String(t.phone || '').includes(q));
-    $('#t-list').innerHTML = !rows.length ? '<div class="card empty">مفيش مدرسين في القايمة دي 🎉</div>' : `
-        <div class="table-wrap"><table><thead><tr>
+    const q = state.tSearch.trim();
+    const S = window.TMSearch;
+    // v46: البحث بيدوّر في القايمة المختارة، ولو مالقاش يدوّر في كل المدرسين؛ ومترتب بأحسن تطابق
+    let rows = q && S ? S.filter(list.filter(fn), q) : list.filter(fn);
+    let inAll = false;
+    if (q && S && !rows.length && state.tFilter !== 'all') { rows = S.filter(list, q); inAll = rows.length > 0; }
+    const limit = state.tLimit || 100;
+    const shown = rows.slice(0, limit);
+    $('#t-list').innerHTML = !rows.length ? `<div class="card empty">${q ? (S && S.kind(q) === 'email' && !state.teachersEmails ? 'بنجيب الإيميلات… ثواني' : 'مفيش مدرس بالبيانات دي') : 'مفيش مدرسين في القايمة دي 🎉'}</div>` : `
+        ${inAll ? '<div class="note" style="margin:0 0 8px">مالقيناش في القايمة دي، فدوّرنا في كل المدرسين 👇</div>' : ''}
+        <div class="table-wrap"><table class="t-table"><thead><tr>
             <th>المدرس</th><th>الحالة</th><th>آخر ظهور</th><th>أيام نشاط (7/30)</th><th>طلاب</th><th>حصص (30 يوم/الكل)</th><th>المساعد</th><th>مشاكل 7 أيام</th><th>اشتراك</th><th></th>
-        </tr></thead><tbody>${rows.map((t) => {
+        </tr></thead><tbody>${shown.map((t) => {
             const wa = waLink(t.phone, riskMessage(t));
             return `<tr class="click" data-id="${esc(t.id)}">
-                <td><b>${esc(t.name || '—')}</b>${t.uses_installed_app ? ' <span title="بيستخدم التطبيق المثبّت">📲</span>' : ''}<br><small style="color:var(--ink3)">انضم ${fmtDate(t.created_at)}</small></td>
-                <td>${riskTag(t.risk_reason)}</td>
-                <td>${esc(ago(t.last_seen))}</td>
-                <td class="num">${nf(t.active_days_7d)} / ${nf(t.active_days_30d)}</td>
-                <td class="num">${nf(t.students)}</td>
-                <td class="num">${nf(t.lessons_saved_30d)} / ${nf(t.lessons_total)}</td>
-                <td class="num">${nf(t.ai_requests_30d)}</td>
-                <td class="num">${Number(t.frustration_7d) ? `<span class="tag bad">${nf(t.frustration_7d)}</span>` : '—'}</td>
-                <td>${esc(t.subscription || '—')}</td>
-                <td>${wa ? `<a class="btn sm wa" href="${wa}" target="_blank" rel="noopener" data-stop>واتساب</a>` : ''}</td></tr>`;
+                <td data-l="المدرس"><b>${esc(t.name || '—')}</b>${t.uses_installed_app ? ' <span title="بيستخدم التطبيق المثبّت">📲</span>' : ''}<br><small style="color:var(--ink3)">انضم ${fmtDate(t.created_at)}${q && t.email ? ` · <span dir="ltr">${esc(t.email)}</span>` : ''}${q && t.phone ? ` · <span dir="ltr">${esc(t.phone)}</span>` : ''}</small></td>
+                <td data-l="الحالة">${riskTag(t.risk_reason)}</td>
+                <td data-l="آخر ظهور">${esc(ago(t.last_seen))}</td>
+                <td data-l="أيام نشاط 7/30" class="num">${nf(t.active_days_7d)} / ${nf(t.active_days_30d)}</td>
+                <td data-l="طلاب" class="num">${nf(t.students)}</td>
+                <td data-l="حصص 30/الكل" class="num">${nf(t.lessons_saved_30d)} / ${nf(t.lessons_total)}</td>
+                <td data-l="المساعد" class="num">${nf(t.ai_requests_30d)}</td>
+                <td data-l="مشاكل 7 أيام" class="num">${Number(t.frustration_7d) ? `<span class="tag bad">${nf(t.frustration_7d)}</span>` : '—'}</td>
+                <td data-l="اشتراك">${esc(t.subscription || '—')}</td>
+                <td class="t-act">${wa ? `<a class="btn sm wa" href="${wa}" target="_blank" rel="noopener" data-stop>واتساب</a>` : ''}</td></tr>`;
         }).join('')}</tbody></table></div>
+        ${rows.length > shown.length ? `<button class="btn" id="t-more" type="button" style="margin-top:8px;width:100%">اعرضي ${nf(Math.min(100, rows.length - shown.length))} كمان (من ${nf(rows.length - shown.length)} باقيين)</button>` : ''}
         ${src('<code>v_teacher_activity</code> + <code>v_churn_risk</code> + الطلاب والحصص والاشتراكات. رسالة الواتساب بتتكتب حسب سبب المتابعة وتقدري تعدّليها قبل الإرسال.')}`;
-    $$('#t-filters .chip').forEach((b) => b.addEventListener('click', () => { state.tFilter = b.dataset.f; state.tTouched = true; renderTeachers(); }));
+    $$('#t-filters .chip').forEach((b) => b.addEventListener('click', () => { state.tFilter = b.dataset.f; state.tTouched = true; state.tLimit = 100; renderTeachers(); }));
+    const more = $('#t-more'); if (more) more.addEventListener('click', () => { state.tLimit = (state.tLimit || 100) + 100; renderTeachers(); });
     const s = $('#t-search');
-    s.addEventListener('input', () => { state.tSearch = s.value; const pos = s.selectionStart; renderTeachers(); const n = $('#t-search'); n.focus(); n.setSelectionRange(pos, pos); });
+    let tmr = null;
+    s.addEventListener('input', () => { state.tSearch = s.value; state.tLimit = 100; clearTimeout(tmr); tmr = setTimeout(() => { const pos = s.selectionStart; renderTeachers(); const n = $('#t-search'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* تجاهل */ } }, 150); });
     $$('#t-list tr.click').forEach((tr) => tr.addEventListener('click', (e) => { if (e.target.closest('[data-stop]')) return; openTeacher(tr.dataset.id); }));
 }
 
@@ -765,9 +806,9 @@ function renderProblems() {
     $('#p-problems').innerHTML = `
         <div class="note">كل سطر هنا = حاجة ضايقت مدرس فعلًا. ابدئي باللي <b>عدد المدرسين</b> فيه أكبر. ولو مش فاهمة سطر، ابعتيه زي ما هو للمطوّر.</div>
         <div class="card"><h3>إشارات الإحباط (آخر 7 أيام)</h3><p class="sub">مترتبة بعدد المدرسين اللي اتأثروا</p>
-        ${!fr.length ? '<div class="empty">مفيش مشاكل متسجلة الأسبوع ده 🎉</div>' : `<div class="table-wrap"><table><thead><tr><th>النوع</th><th>الصفحة</th><th>التفاصيل</th><th>كود</th><th>مرات</th><th>مدرسين</th><th>متوسط الوقت</th></tr></thead><tbody>
-            ${fr.map((r) => `<tr><td>${(kind[r.event] || ['•', r.event]).join(' ')}</td><td>${esc(pageName(r.page))}</td><td class="wrap-cell">${esc(r.detail || '—')}</td><td>${esc(r.code || '')}</td>
-                <td class="num">${nf(r.times)}</td><td class="num"><b>${nf(r.teachers)}</b></td><td class="num">${r.avg_ms ? `${(r.avg_ms / 1000).toLocaleString('ar-EG', { maximumFractionDigits: 1 })} ث` : '—'}</td></tr>`).join('')}</tbody></table></div>`}
+        ${!fr.length ? '<div class="empty">مفيش مشاكل متسجلة الأسبوع ده 🎉</div>' : `<div class="table-wrap"><table class="m-cards"><thead><tr><th>النوع</th><th>الصفحة</th><th>التفاصيل</th><th>كود</th><th>مرات</th><th>مدرسين</th><th>متوسط الوقت</th></tr></thead><tbody>
+            ${fr.map((r) => `<tr><td data-l="النوع">${(kind[r.event] || ['•', r.event]).join(' ')}</td><td data-l="الصفحة">${esc(pageName(r.page))}</td><td data-l="التفاصيل" class="wrap-cell m-full" dir="auto">${esc(r.detail || '—')}</td><td data-l="كود">${esc(r.code || '—')}</td>
+                <td data-l="مرات" class="num">${nf(r.times)}</td><td data-l="مدرسين" class="num"><b>${nf(r.teachers)}</b></td><td data-l="متوسط الوقت" class="num">${r.avg_ms ? `${(r.avg_ms / 1000).toLocaleString('ar-EG', { maximumFractionDigits: 1 })} ث` : '—'}</td></tr>`).join('')}</tbody></table></div>`}
         ${src('<code>v_frustration_7d</code>: أحداث error_shown و js_error و rage_click و api_error و api_slow')}</div>
         <div class="card" style="margin-top:14px"><h3>الطلبات البطيئة أو الفاشلة حسب الخدمة</h3><p class="sub">"بطيء" = أكتر من 4 ثواني. ده اللي بيخلّي المدرس يستنى</p>
         ${hbars((h.slow_endpoints || []).map((x) => ({ n: `<code style="direction:ltr">${esc(x.endpoint || '?')}</code>`, v: Number(x.times) || 0, extra: `· ${x.avg_ms ? `${(x.avg_ms / 1000).toFixed(1)} ث` : ''}${Number(x.errors) ? ` · ${nf(x.errors)} فشل` : ''} · ${nf(x.teachers)} مدرس` })))}
@@ -1144,11 +1185,11 @@ function openList(key) {
     mountDrawer(`${def[0]} (${nf(all.length)})`);
     const sortRows = (rows) => rows.slice().sort((a, b) => (new Date(b.last_seen || b.created_at || 0)) - (new Date(a.last_seen || a.created_at || 0)));
     const draw = () => {
-        const rows = sortRows(all.filter((t) => !q || String(t.name || '').toLowerCase().includes(q) || String(t.phone || '').includes(q) || String(t.email || '').toLowerCase().includes(q)));
+        const rows = q && window.TMSearch ? window.TMSearch.filter(all, q) : sortRows(all);
         $('#d-body').innerHTML = `
             ${def[2] ? `<div class="note" style="margin:0">${esc(def[2])}</div>` : ''}
             <div class="lst-tools">
-                <input class="search" id="lst-q" type="search" placeholder="ابحثي بالاسم أو الرقم…" value="${esc(q)}">
+                <input class="search" id="lst-q" type="search" placeholder="ابحثي بالاسم أو الإيميل أو الرقم…" value="${esc(q)}">
                 <button class="btn sm" id="lst-copy" type="button">📋 نسخ الأرقام</button>
                 <button class="btn sm" id="lst-csv" type="button">⬇ Excel</button>
             </div>
@@ -1162,7 +1203,7 @@ function openList(key) {
                 </tbody></table></div>`}
             ${src('اضغطي على أي مدرس عشان تشوفي كل اللي عمله. رسالة الواتساب مكتوبة حسب القايمة وتقدري تعدّليها قبل الإرسال.')}`;
         const inp = $('#lst-q');
-        inp.addEventListener('input', () => { q = inp.value.trim().toLowerCase(); const pos = inp.selectionStart; draw(); const n = $('#lst-q'); n.focus(); n.setSelectionRange(pos, pos); });
+        inp.addEventListener('input', () => { q = inp.value.trim(); const pos = inp.selectionStart; draw(); const n = $('#lst-q'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* تجاهل */ } });
         $('#lst-copy').addEventListener('click', async () => {
             const phones = rows.map((t) => t.phone).filter(Boolean).join('\n');
             try { await navigator.clipboard.writeText(phones); toast(`اتنسخ ${nf(rows.filter((t) => t.phone).length)} رقم ✓`); } catch (e) { toast('النسخ مش متاح في المتصفح ده'); }
@@ -1205,6 +1246,7 @@ async function ensure(section) {
 async function switchTab(name) {
     current = name;
     $$('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+    try { const ab = $(`#tabs button[data-tab="${name}"]`); if (ab) ab.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { /* تجاهل */ }   // v46: التبويب المفتوح يبان على الموبايل
     $$('.panel').forEach((p) => p.classList.toggle('active', p.id === `p-${name}`));
     try { history.replaceState(null, '', `#${name}`); } catch (e) { /* تجاهل */ }
     if (name === 'live') { loadLive(); return; }
@@ -1235,6 +1277,7 @@ async function switchTab(name) {
 }
 async function refreshAll() {
     state.overview = state.teachers = state.suggestions = state.health = state.goal = state.goalRows = null;
+    state.teachersEmails = false;
     if (window.TMBilling) window.TMBilling.reset();
     if (window.TMAdmin) window.TMAdmin.reset();
     const btn = $('#btn-refresh'); btn.disabled = true;
