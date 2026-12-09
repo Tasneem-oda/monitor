@@ -104,6 +104,7 @@ function composerHtml() {
     <div class="nt-grid">
         <div class="card">
             <div class="section-title" style="margin-top:0">✍️ إشعار جديد${d.id ? ' <span class="tag info">مسودة</span>' : ''}</div>
+            ${d._from && seg === 'teachers' ? `<div class="note" id="nt-from" style="margin:0 0 12px">📋 هيروح لقايمة <b>«${esc(d._from)}»</b> (${nf(d.audience.teacher_ids.length)} مدرس) بس — جوه التطبيق${d.send_push ? ' وعلى الموبايل' : ''}. تقدري تشيلي أي حد من القايمة تحت.</div>` : ''}
             <div class="nt-f"><label>الأيقونة</label><div class="nt-sw" data-sw="emoji">${EMOJIS.map((e) => `<button type="button" data-v="${e}" class="${d.emoji === e ? 'on' : ''}">${e}</button>`).join('')}<button type="button" data-v="" class="${!d.emoji ? 'on' : ''}" title="من غير">∅</button></div></div>
             <div class="nt-f"><label for="nt-title">العنوان *</label><input type="text" id="nt-title" maxlength="140" value="${esc(d.title)}" placeholder="مثلًا: جديد! ألعاب للطلاب جوه الحصة 🎮"></div>
             <div class="nt-f"><label for="nt-body">الرسالة</label><textarea id="nt-body" maxlength="4000" placeholder="اكتبي التفاصيل… أي لينك هيبقى قابل للضغط">${esc(d.body)}</textarea></div>
@@ -210,7 +211,9 @@ async function renderTeacherPicker() {
     }
     const q = String(($('#nt-tpq') || {}).value || '').trim().toLowerCase();
     const sel = new Set(draft.audience.teacher_ids);
-    const list = teachers.filter((t) => !q || `${t.name || ''} ${t.phone || ''} ${t.email || ''}`.toLowerCase().includes(q)).slice(0, 200);
+    const list = teachers.filter((t) => !q || `${t.name || ''} ${t.phone || ''} ${t.email || ''}`.toLowerCase().includes(q))
+        .sort((a, b) => Number(sel.has(b.id || b.teacher_id)) - Number(sel.has(a.id || a.teacher_id)))
+        .slice(0, Math.max(200, sel.size + 50));
     box.innerHTML = list.map((t) => `<label><input type="checkbox" value="${esc(t.id || t.teacher_id)}" ${sel.has(t.id || t.teacher_id) ? 'checked' : ''}> ${esc(t.name || 'مدرس')} <small style="color:var(--ink3)">${esc(t.phone || t.email || '')}</small></label>`).join('') || '<div class="empty" style="padding:8px">مفيش</div>';
 }
 
@@ -262,7 +265,7 @@ function bindComposer() {
         renderNotify();
         if (v === 'custom') { $('#nt-btnrow').hidden = false; $('#nt-btnurl').readOnly = false; $('#nt-btnurl').focus(); }
     });
-    $('#nt-seg').addEventListener('change', (e) => { draft.audience.segment = e.target.value; $('#nt-tp').hidden = e.target.value !== 'teachers'; if (e.target.value === 'teachers') renderTeacherPicker(); updateCount(); });
+    $('#nt-seg').addEventListener('change', (e) => { draft.audience.segment = e.target.value; if (e.target.value !== 'teachers') { draft._from = ''; const f = $('#nt-from'); if (f) f.remove(); } $('#nt-tp').hidden = e.target.value !== 'teachers'; if (e.target.value === 'teachers') renderTeacherPicker(); updateCount(); });
     if ($('#nt-tpq')) $('#nt-tpq').addEventListener('input', renderTeacherPicker);
     if ($('#nt-tpl')) $('#nt-tpl').addEventListener('change', (e) => {
         const c = e.target.closest('input[type=checkbox]'); if (!c) return;
@@ -287,7 +290,7 @@ function bindComposer() {
         const p = payload(); if (!p.title) { toast('اكتبي العنوان'); $('#nt-title').focus(); return; }
         if (!p.show_in_app && !p.add_to_bell && !p.send_push) { toast('اختاري مكان واحد على الأقل يظهر فيه'); return; }
         if (p.audience.segment === 'teachers' && !p.audience.teacher_ids.length) { toast('اختاري المدرسين'); return; }
-        const n = draft._count != null ? nf(draft._count) : 'كل';
+        const n = draft._count != null ? nf(draft._count) : (p.audience.segment === 'teachers' ? nf(p.audience.teacher_ids.length) : 'كل');
         if (!confirm(`هتبعتي "${p.title}" لـ ${n} مدرس.\n${p.send_push ? '📱 هيوصلهم إشعار على الموبايل كمان.\n' : ''}مايتلغيش بعد الإرسال (ممكن توقّفيه من التطبيق بس). نبعت؟`)) return;
         const btn = e.currentTarget; btn.disabled = true; btn.textContent = 'جاري الإرسال…';
         try {
@@ -619,6 +622,17 @@ async function journeyCard(id) {
 window.TMAdmin = {
     journeyCard,
     showNotify() { renderNotify(); },
+    // v55: إشعار جوه التطبيق لقايمة أسماء من «الهدف» أو «النظرة العامة» (بدل نسخ الأرقام)
+    composeFor(ids, label) {
+        const uniq = [...new Set((ids || []).map(String).filter(Boolean))];
+        if (!uniq.length) return;
+        draft = blank();
+        draft.audience = { segment: 'teachers', teacher_ids: uniq };
+        draft.include_future = false;
+        draft._from = String(label || '').slice(0, 120);
+        if (D.switchTab) D.switchTab('notify'); else renderNotify();
+        setTimeout(() => { try { $('#nt-title').focus(); $('#p-notify').scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { /* تجاهل */ } }, 150);
+    },
     showBooks() { loadBooks(); },
     showGames() { loadGames(); },
     showVideos() { loadVideos(); },
