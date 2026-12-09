@@ -548,11 +548,11 @@ function renderOverview() {
     const o = state.overview; if (!o) return;
     const k = o.kpis || {}; const p = o.pipeline || {};
     const tiles = [
-        { l: 'محتاجين متابعة', v: k.at_risk, h: 'ممكن يمشوا ← كلّميهم', cls: k.at_risk ? 'alert' : '', go: 'teachers', s: '<code>v_churn_risk</code>' },
+        { l: 'محتاجين متابعة', v: k.at_risk, h: 'ممكن يمشوا ← اضغطي للأسماء', cls: k.at_risk ? 'alert' : '', list: 'risk', s: '<code>v_churn_risk</code>' },
         { l: 'اقتراحات جديدة', v: k.suggestions_new, h: 'لسه ماتراجعتش', cls: k.suggestions_new ? 'attn' : '', go: 'suggestions', s: '<code>feature_suggestions</code>' },
         { l: 'مشاكل آخر 7 أيام', v: k.problems_7d, h: 'أخطاء وضغط بعصبية', cls: k.problems_7d > 20 ? 'alert' : '', go: 'problems', s: 'أحداث الأخطاء في <code>app_events</code>' },
-        { l: 'كل المدرسين', v: k.teachers_total, h: `+${nf(k.new_7d)} الأسبوع ده`, s: '<code>profiles</code>' },
-        { l: 'نشطين النهارده', v: k.active_today, h: `${nf(k.active_7d)} في 7 أيام · ${nf(k.active_30d)} في 30`, s: 'مدرس فتح البرنامج (<code>app_events</code>)' },
+        { l: 'كل المدرسين', v: k.teachers_total, h: `+${nf(k.new_7d)} الأسبوع ده`, list: 'all', s: '<code>profiles</code>' },
+        { l: 'نشطين النهارده', v: k.active_today, h: `${nf(k.active_7d)} في 7 أيام · ${nf(k.active_30d)} في 30`, list: 'today', s: 'مدرس فتح البرنامج (<code>app_events</code>)' },
         { l: 'حصص اتسجلت (7 أيام)', v: k.lessons_7d, h: 'من جدول الحصص', s: '<code>lessons</code> (status = completed)' },
         { l: 'أسئلة للمساعد (7 أيام)', v: k.ai_7d, h: 'ai_request', s: '<code>app_events</code>' }
     ];
@@ -568,8 +568,10 @@ function renderOverview() {
     const feats = (o.features || []).slice(0, 12).map((x) => ({ n: `${evIcon(x.event)} ${esc(evName(x.event))}`, v: Number(x.times) || 0, extra: `· ${nf(x.teachers)} مدرس` }));
 
     $('#p-overview').innerHTML = `
-        <div class="grid g-kpi">${tiles.map((t) => `<div class="card kpi ${t.cls || ''}" ${t.go ? `data-goto="${t.go}"` : ''}>
-            <div class="lbl">${t.l}</div><div class="num">${nf(t.v)}</div><div class="hint">${t.h}</div>${src(t.s)}</div>`).join('')}</div>
+        <div id="week-box">${weekHtml()}</div>
+        <div class="section-title"><h2>دلوقتي</h2><p>الأرقام اللي عليها 👥 بتفتح الأسماء</p></div>
+        <div class="grid g-kpi">${tiles.map((t) => `<div class="card kpi ${t.cls || ''}" ${t.go ? `data-goto="${t.go}"` : ''} ${t.list ? `data-list="${t.list}" style="cursor:pointer"` : ''}>
+            <div class="lbl">${t.list ? '👥 ' : ''}${t.l}</div><div class="num">${nf(t.v)}</div><div class="hint">${t.h}</div>${src(t.s)}</div>`).join('')}</div>
         <div id="bill-ov"></div>
 
         <div class="section-title"><h2>خط البيانات</h2><p>بيوريكي إن التتبع شغال والبيانات بتوصل</p></div>
@@ -598,9 +600,55 @@ function renderOverview() {
             <div class="card"><h3>الاشتراكات</h3><p class="sub">حالة كل المدرسين دلوقتي</p>${hbars(subs)}${src('<code>subscriptions.status</code>')}</div>
         </div>`;
     $$('#p-overview [data-goto]').forEach((el) => el.addEventListener('click', () => switchTab(el.dataset.goto)));
+    bindWeek();
     if (window.TMBilling) window.TMBilling.mountOverview($('#bill-ov'));
     updateHealthPill();
 }
+// ---------- v55: آخر 7 أيام (كل رقم + مقارنة بالـ 7 اللي قبلها + الأسماء + إشعار ليهم)
+function delta(cur, prev) {
+    cur = n0(cur); prev = n0(prev);
+    const tip = `الأسبوع اللي فات: ${nf(prev)}`;
+    if (!prev && !cur) return `<span class="tag mute" title="${tip}">= زي اللي فات</span>`;
+    if (!prev) return `<span class="tag good" title="${tip}">▲ جديد</span>`;
+    const d = cur - prev, p = Math.round((d / prev) * 100);
+    if (!d) return `<span class="tag mute" title="${tip}">= زي اللي فات</span>`;
+    return `<span class="tag ${d > 0 ? 'good' : 'bad'}" title="${tip}">${d > 0 ? '▲' : '▼'} ${nf(Math.abs(d))} (${nf(Math.abs(p))}%)</span> <small style="color:var(--ink3)">كان ${nf(prev)}</small>`;
+}
+function weekHtml() {
+    const w = (state.overview && state.overview.week) || null;
+    const rows = state.goalRows;
+    const cnt = (key) => (rows ? rows.filter(LISTS[key][1]).length : null);
+    const a7 = rows ? rows.filter(isActive7).length : null, a7p = rows ? rows.filter(isActivePrev7).length : null;
+    if (!w) return '';
+    const T = [
+        { k: 'new7', l: '🆕 سجّلوا حساب', v: w.signups, p: w.signups_prev },
+        { k: 'w7', l: '🚪 دخلوا البرنامج', v: w.opened, p: w.opened_prev, h: 'مدرسين مختلفين فتحوا البرنامج' },
+        { k: 'active7', l: '🔥 فعّالين', v: a7, p: a7p, h: 'طلاب + حصص + فتحوا يومين أو أكتر' },
+        { k: 'r3w', l: '🔁 فتحوا 3 أيام أو أكتر', v: cnt('r3w') },
+        { k: 'lessons7', l: '✅ حصص اتسجلت', v: w.lessons, p: w.lessons_prev, h: rows ? `${nf(cnt('lessons7'))} مدرس سجّلوها` : '' },
+        { k: 'first7', l: '🎯 أول حصة (اتفعّلوا)', v: cnt('first7'), h: 'مدرسين سجّلوا أول حصة ليهم' },
+        { k: 'students7', l: '👤 طلاب اتضافوا', v: w.students, p: w.students_prev, h: rows ? `${nf(cnt('students7'))} مدرس ضافوهم` : '' },
+        { k: 'reports7', l: '📄 تقارير لأولياء الأمور', v: w.reports, p: w.reports_prev, h: rows ? `${nf(cnt('reports7'))} مدرس` : '' },
+        { k: 'gone7', l: '📉 مارجعوش الأسبوع ده', v: cnt('gone7'), h: 'فتحوا الأسبوع اللي فات بس', bad: true },
+        { k: 'ai7', l: '💬 أسئلة للمساعد', v: w.ai, p: w.ai_prev, h: rows ? `${nf(cnt('ai7'))} مدرس` : '' },
+        { l: '📨 تذكيرات دفع اتبعتت', v: w.reminders, p: w.reminders_prev },
+        { l: '📲 ثبّتوا التطبيق', v: w.installs, p: w.installs_prev }
+    ];
+    return `<div class="section-title"><h2>📅 آخر 7 أيام</h2><p>مقارنة بالـ 7 أيام اللي قبلها · اضغطي على أي رقم عليه 👥 عشان تشوفي الأسماء وتبعتيلهم إشعار</p></div>
+        <div class="grid g-kpi">${T.map((t) => `<div class="card kpi ${t.bad && n0(t.v) ? 'attn' : ''}" ${t.k ? `data-list="${t.k}" style="cursor:pointer"` : ''}>
+            <div class="lbl">${t.k ? '👥 ' : ''}${t.l}</div><div class="num">${t.v == null ? '…' : nf(t.v)}</div>
+            ${t.h ? `<div class="hint">${t.h}</div>` : ''}${t.p != null ? `<div class="pace" style="margin-top:6px">${delta(t.v, t.p)}</div>` : ''}</div>`).join('')}</div>
+        ${src('من <code>owner_api_ext</code>: التسجيلات والحصص والطلاب والأحداث في آخر 7 أيام (بتوقيت السيرفر) مقارنة بالأسبوع اللي قبله')}`;
+}
+function bindWeek() {
+    $$('#p-overview [data-list]').forEach((el) => el.addEventListener('click', async () => {
+        if (!state.goalRows) { toast('بنحمّل الأسماء…'); try { await loadGoal(); } catch (e) { toast(e.message); return; } }
+        openList(el.dataset.list);
+    }));
+    // الأسماء محتاجة بيانات المدرسين: بنحمّلها في الخلفية وبعدين نكمّل الأرقام
+    if (!state.goalRows) loadGoal().then(() => { const b = $('#week-box'); if (b && current === 'overview') { b.innerHTML = weekHtml(); bindWeek(); } }).catch(() => {});
+}
+
 function pipeItem(t, title, sub, hint) {
     const age = t ? (Date.now() - new Date(t).getTime()) / 3600000 : Infinity;
     const cls = age < 6 ? 'ok' : age < 48 ? 'warn' : 'bad';
@@ -705,6 +753,7 @@ function renderTeachers() {
 }
 
 let drawerKey = null;   // عشان Escape مايتسجلش أكتر من مرة لما نفتح درج جوه درج
+function closeDrawer() { const root = $('#drawer-root'); if (root) root.innerHTML = ''; if (drawerKey) document.removeEventListener('keydown', drawerKey); drawerKey = null; }
 function mountDrawer(title, { back } = {}) {
     const root = $('#drawer-root');
     root.innerHTML = `<div class="drawer-bg" data-close></div><aside class="drawer" role="dialog" aria-label="${esc(title)}">
@@ -960,6 +1009,9 @@ function planAt(series, ms) {
 
 const isActive = (t) => n0(t.students) >= G.active.minStudents && n0(t.lessons_saved_30d) >= G.active.minLessons30d && n0(t.active_days_30d) >= G.active.minActiveDays30d;
 const isPaid = (t) => t.state === 'paid' && n0(t.payments) > 0;
+// v55: «فعّال» بمقياس آخر 7 أيام (والـ 7 اللي قبلها للمقارنة)
+const isActive7 = (t) => n0(t.students) >= G.active.minStudents && n0(t.lessons_7d) >= 1 && n0(t.active_days_7d) >= 2;
+const isActivePrev7 = (t) => n0(t.students) >= G.active.minStudents && n0(t.lessons_prev7) >= 1 && n0(t.active_days_prev7) >= 2;
 
 // كل رقم في التبويب = قايمة أسماء. المفتاح ← [العنوان، الشرط، الشرح، نوع رسالة الواتساب]
 const LISTS = {
@@ -977,7 +1029,18 @@ const LISTS = {
     noStudent: ['سجّلوا وماضافوش ولا طالب (آخر 14 يوم)', (t) => ageDays(t.created_at) <= 14 && !n0(t.students), 'غالبًا وقفوا في أول شاشة', 'onboard'],
     noLesson: ['ضافوا طلاب وماسجلوش حصة (آخر 14 يوم)', (t) => ageDays(t.created_at) <= 14 && n0(t.students) > 0 && !n0(t.lessons_total), 'محتاجين حد يوريهم تسجيل الحصة', 'firstLesson'],
     slipping: ['فعّالين بس مافتحوش الأسبوع ده', (t) => isActive(t) && !n0(t.active_days_7d), 'بيبعدوا: لو مارجعوش مش هيدفعوا', 'slipping'],
-    cohort: ['سجّلوا من 7 لـ 37 يوم', (t) => { const a = ageDays(t.created_at); return a > 7 && a <= 37; }, 'المجموعة اللي بنحسب منها نسبة التفعيل', 'general']
+    cohort: ['سجّلوا من 7 لـ 37 يوم', (t) => { const a = ageDays(t.created_at); return a > 7 && a <= 37; }, 'المجموعة اللي بنحسب منها نسبة التفعيل', 'general'],
+    // v55: آخر 7 أيام
+    active7: ['فعّالين آخر 7 أيام', isActive7, `${G.active.minStudents} طلاب أو أكتر + سجّلوا حصة على الأقل + فتحوا البرنامج يومين أو أكتر (كله في آخر 7 أيام)`, 'convert'],
+    lessons7: ['سجّلوا حصص آخر 7 أيام', (t) => n0(t.lessons_7d) > 0, 'سجّلوا حصة واحدة على الأقل في آخر 7 أيام', 'general'],
+    first7: ['سجّلوا أول حصة آخر 7 أيام', (t) => t.first_lesson_at && ageDays(t.first_lesson_at) <= 7, 'أول حصة ليهم في البرنامج كانت الأسبوع ده: لحظة «اتفعّل»', 'firstLesson'],
+    students7: ['ضافوا طلاب آخر 7 أيام', (t) => n0(t.students_7d) > 0, '', 'firstLesson'],
+    r3w: ['فتحوا 3 أيام أو أكتر آخر 7 أيام', (t) => n0(t.active_days_7d) >= 3, 'بيستخدموا البرنامج بانتظام الأسبوع ده', 'general'],
+    gone7: ['فتحوا الأسبوع اللي فات ومارجعوش', (t) => n0(t.active_days_prev7) > 0 && !n0(t.active_days_7d), 'كانوا موجودين من 8 لـ 14 يوم ومافتحوش في آخر 7 أيام', 'slipping'],
+    ai7: ['سألوا المساعد آخر 7 أيام', (t) => n0(t.ai_7d) > 0, '', 'general'],
+    reports7: ['بعتوا تقارير لأولياء الأمور آخر 7 أيام', (t) => n0(t.reports_7d) > 0, '', 'general'],
+    today: ['فتحوا البرنامج النهارده', (t) => t.last_seen && new Date(t.last_seen).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }) === new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }), 'بتوقيت مصر', 'general'],
+    risk: ['محتاجين متابعة', (t) => !!t.risk_reason, 'ممكن يمشوا (من v_churn_risk)', 'slipping']
 };
 
 function goalMessage(t, kind) {
@@ -1190,6 +1253,7 @@ function openList(key) {
             ${def[2] ? `<div class="note" style="margin:0">${esc(def[2])}</div>` : ''}
             <div class="lst-tools">
                 <input class="search" id="lst-q" type="search" placeholder="ابحثي بالاسم أو الإيميل أو الرقم…" value="${esc(q)}">
+                <button class="btn sm solid" id="lst-notify" type="button" ${rows.length ? '' : 'disabled'}>📣 ابعتيلهم إشعار جوه التطبيق</button>
                 <button class="btn sm" id="lst-copy" type="button">📋 نسخ الأرقام</button>
                 <button class="btn sm" id="lst-csv" type="button">⬇ Excel</button>
             </div>
@@ -1204,6 +1268,13 @@ function openList(key) {
             ${src('اضغطي على أي مدرس عشان تشوفي كل اللي عمله. رسالة الواتساب مكتوبة حسب القايمة وتقدري تعدّليها قبل الإرسال.')}`;
         const inp = $('#lst-q');
         inp.addEventListener('input', () => { q = inp.value.trim(); const pos = inp.selectionStart; draw(); const n = $('#lst-q'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* تجاهل */ } });
+        $('#lst-notify').addEventListener('click', () => {
+            const ids = rows.map((t) => String(t.id)).filter(Boolean);
+            if (!ids.length) return;
+            if (!window.TMAdmin || !window.TMAdmin.composeFor) { toast('تبويب الإشعارات مش متحمّل'); return; }
+            closeDrawer();
+            window.TMAdmin.composeFor(ids, `${def[0]}${q ? ` (بحث: ${q})` : ''}`);
+        });
         $('#lst-copy').addEventListener('click', async () => {
             const phones = rows.map((t) => t.phone).filter(Boolean).join('\n');
             try { await navigator.clipboard.writeText(phones); toast(`اتنسخ ${nf(rows.filter((t) => t.phone).length)} رقم ✓`); } catch (e) { toast('النسخ مش متاح في المتصفح ده'); }
