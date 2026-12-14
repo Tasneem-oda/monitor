@@ -1348,6 +1348,7 @@ function renderMetrics() {
     const setup = A.setup || []; const tt = A.ttfv || {}; const ta = A.true || {};
     const all = F.all || {}; const weeks = F.weeks || [];
     const ret = E.retention || []; const core = E.core || {}; const stick = E.stickiness || [];
+    const P = m.push || null;
     // ===== 1) التفعيل
     const setupRows = setup.map((r) => `<tr><td>${esc(r.label)}</td><td class="num">${nf(r.n)}</td>
         <td class="num ${cls(ratio(r.done, r.n), 0.3, 0.12)}">${pctOf(r.done, r.n)} <small>(${nf(r.done)})</small></td>
@@ -1441,7 +1442,19 @@ function renderMetrics() {
             <div class="card kpi"><div class="lbl">متوسط مدة التحويل</div><div class="num">${M.median_days_to_pay == null ? '—' : `${Number(M.median_days_to_pay).toLocaleString('ar-EG')} يوم`}</div>
                 <div class="hint">الوقت المعتاد من التسجيل لأول دفع (المتوسط ${M.avg_days_to_pay == null ? '—' : Number(M.avg_days_to_pay).toLocaleString('ar-EG')} يوم) · ${nf(M.paid)} دفعوا</div></div>
         </div>
-        ${src('workflow <code>owner-metrics</code>: من profiles و students و schedules و lessons و group_sessions و subscription_payments و app_events (قراءة بس)')}`;
+        ${P ? `<h2 class="sec">٥. إشعارات الموبايل — هتوصل لكام مدرس فعلًا؟</h2>
+        <div class="note">إشعار المونيتور بيتبعت لكل المدرسين، بس بيظهر برّه التطبيق <b>بس</b> عند اللي التنبيهات شغالة عندهم. الباقي بيشوفه جوه البرنامج لما يفتحوه (فعشان كده «شافوه» بتبقى نسبة صغيرة). من v92 البرنامج بيطلب التنبيهات من أول دخول على الأجهزة اللي تقدر، وبيصلّح الأجهزة المتلخبطة لوحده.</div>
+        <div class="grid g-kpi">
+            <div class="card kpi"><div class="lbl">التنبيهات شغالة (على الخادم)</div><div class="num ${cls(ratio(P.server_ok, P.teachers), 0.4, 0.15)}">${pctOf(P.server_ok, P.teachers)}</div>
+                <div class="hint">${nf(P.server_ok)} من ${nf(P.teachers)} مدرس — دول بس اللي إشعار الموبايل بيوصلهم</div></div>
+            <div class="card kpi"><div class="lbl">من النشطين آخر ٣٠ يوم</div><div class="num ${cls(ratio(P.active30_ok, P.active30), 0.6, 0.3)}">${pctOf(P.active30_ok, P.active30)}</div>
+                <div class="hint">${nf(P.active30_ok)} من ${nf(P.active30)} مدرس نشط</div></div>
+            <div class="card kpi"><div class="lbl">موافقين من الجهاز</div><div class="num">${nf(P.device_on)}</div>
+                <div class="hint">سمحوا بالتنبيهات على جهازهم (ممكن لسه مش مربوطين بالخادم)</div></div>
+            <div class="card kpi"><div class="lbl">إشعار التجربة</div><div class="num">${nf(P.test_shown)} ✓ / ${nf(P.test_not_shown)} ✗</div>
+                <div class="hint">قالوا «ظهر» / «ماظهرش» بعد إشعار التجربة (الجديد في v92)</div></div>
+        </div>` : ''}
+        ${src('workflow <code>owner-metrics</code>: من profiles و students و schedules و lessons و group_sessions و subscription_payments و app_events و teacher_settings (قراءة بس)')}`;
     const r = $('#mx-reload'); if (r) r.addEventListener('click', (e) => { e.preventDefault(); loadMetrics(true); });
 }
 

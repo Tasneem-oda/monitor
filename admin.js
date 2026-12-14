@@ -148,8 +148,8 @@ function histHtml() {
         const seenPct = a.reached ? Math.round((a.seen / a.reached) * 100) : 0;
         return `<div class="it" data-aid="${a.id}"><span class="em" style="background:linear-gradient(135deg,${c1},${c2})">${esc(a.emoji || '📣')}</span>
             <div class="t"><b>${esc(a.title)}</b><small>${tag} ${a.sent_at ? `اتبعت ${esc(ago(a.sent_at))}` : `اتعملت ${esc(ago(a.created_at))}`} · ${esc((SEGMENTS.find((s) => s[0] === (a.audience && a.audience.segment)) || [, 'كل المدرسين'])[1])}</small>
-            ${a.status !== 'draft' ? `<div class="nt-stats"><span class="pill">👥 وصل لـ ${nf(a.reached)}</span><span class="pill">👀 شافوه ${nf(a.seen)} (${seenPct}%)</span><span class="pill">👆 ضغطوا ${nf(a.clicked)}</span>
-                ${a.send_push ? `<span class="pill">📱 ${pr ? (pr.failed_batches ? `<span style="color:var(--bad)">فيه مشكلة: ${esc((pr.errors || [])[0] || '')}</span>` : `اتبعت${pr.not_subscribed ? ` · ${nf(pr.not_subscribed)} مش مشتركين` : ''}`) : '…'}</span>` : ''}</div>` : ''}</div>
+            ${a.status !== 'draft' ? `<div class="nt-stats"><span class="pill" title="اتحط في البرنامج عندهم (بيشوفوه لما يفتحوا)">👥 اتحط عند ${nf(a.reached)}</span><span class="pill">👀 شافوه ${nf(a.seen)} (${seenPct}%)</span><span class="pill">👆 ضغطوا ${nf(a.clicked)}</span>
+                ${a.send_push ? `<span class="pill">📱 ${pr ? (pr.failed_batches ? `<span style="color:var(--bad)">فيه مشكلة: ${esc((pr.errors || [])[0] || '')}</span>` : `اتبعت لأجهزة اللي مفعّلين التنبيهات${pr.not_subscribed ? ` · ${nf(pr.not_subscribed)} عمرهم ما فعّلوها على أي جهاز` : ''}`) : '…'}</span>` : ''}</div>` : ''}</div>
             <div class="ac">${a.status === 'draft' ? '<button type="button" class="btn sm" data-ha="edit">✎ كمّلي</button>' : '<button type="button" class="btn sm" data-ha="copy">📄 نسخة</button>'}
                 ${a.status === 'sent' ? '<button type="button" class="btn sm" data-ha="stop">⏹ وقّفيه</button>' : ''}<button type="button" class="btn sm" data-ha="del">🗑</button></div></div>`;
     }).join('');
