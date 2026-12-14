@@ -280,6 +280,21 @@ img, svg, video, iframe { max-width: 100%; }
     .ev { grid-template-columns: 60px 22px 1fr; }
     .ev .who { grid-column: 3; font-size: 12px; color: var(--ink2); }
 }
+
+/* v56: تبويب المقاييس */
+h2.sec { font-size: 16px; margin: 22px 0 10px; color: var(--ink); }
+.mx-big { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mx-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; }
+.mx-def { font-size: 12.5px; color: var(--ink3); margin-top: 6px; line-height: 1.6; }
+.mx-tbl td.num, .mx-tbl th { text-align: center; }
+.mx-tbl td.c-good { color: #1E7B4F; font-weight: 700; }
+.mx-tbl td.c-bad { color: #B3261E; font-weight: 700; }
+.mx-tbl td.c-mid { color: #9A6B00; font-weight: 700; }
+.mx-tbl td.na { color: var(--ink3); }
+.mx-steps { display: grid; gap: 8px; }
+.mx-step { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.mx-step b { font-variant-numeric: tabular-nums; }
+.mx-step.key { border-color: #EBD5A6; background: var(--gold-soft); }
 </style>
 </head>
 <body>
@@ -324,6 +339,7 @@ img, svg, video, iframe { max-width: 100%; }
         <nav class="tabs" id="tabs" role="tablist">
             <button data-tab="goal" class="active">🎯 الهدف</button>
             <button data-tab="overview">📈 نظرة عامة</button>
+            <button data-tab="metrics">📊 المقاييس</button>
             <button data-tab="billing">💳 الاشتراكات <span class="cnt" id="cnt-bill" hidden></span></button>
             <button data-tab="teachers">👩‍🏫 المدرسين <span class="cnt" id="cnt-risk" hidden></span></button>
             <button data-tab="notify">📣 الإشعارات</button>
@@ -374,6 +390,8 @@ img, svg, video, iframe { max-width: 100%; }
             <div id="live-list"><div class="loading">جاري التحميل…</div></div>
         </section>
         <!-- الخريطة -->
+        <!-- v56: مقاييس التفعيل والمسار والرجوع والدفع (workflow owner-metrics) -->
+        <section class="panel" id="p-metrics"><div class="loading">جاري التحميل…</div></section>
         <section class="panel" id="p-flow"><div class="loading">جاري التحميل…</div></section>
     </main>
 </div>
@@ -1301,6 +1319,132 @@ async function refreshGoal() {
     if (current === 'goal') renderGoal();
 }
 
+
+// ============================================================ v56: المقاييس (workflow owner-metrics)
+const ratio = (a, b) => (b ? Number(a) / Number(b) : null);
+const pctOf = (a, b) => (b ? pct(Number(a) / Number(b)) : '—');
+function hrs(h) {
+    if (h == null) return '—';
+    const v = Number(h);
+    if (v < 1) return `${Math.max(1, Math.round(v * 60)).toLocaleString('ar-EG')} دقيقة`;
+    if (v < 48) return `${(Math.round(v * 10) / 10).toLocaleString('ar-EG')} ساعة`;
+    return `${(Math.round(v / 2.4) / 10).toLocaleString('ar-EG')} يوم`;
+}
+function cls(v, good, bad) { return v == null ? 'na' : v >= good ? 'c-good' : v <= bad ? 'c-bad' : 'c-mid'; }
+function wkLabel(d) { try { return new Date(d + 'T12:00:00').toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }); } catch (e) { return d; } }
+async function loadMetrics(force) {
+    const box = $('#p-metrics');
+    if (state.metrics && !force) { renderMetrics(); return; }
+    box.innerHTML = '<div class="loading">جاري حساب المقاييس… (ممكن تاخد كام ثانية)</div>';
+    try {
+        if (!CFG.METRICS_ENDPOINT) throw new Error('ضيفي METRICS_ENDPOINT في config.js');
+        state.metrics = await call('metrics', {}, CFG.METRICS_ENDPOINT);
+        renderMetrics();
+    } catch (e) { if (e.message !== 'AUTH') box.innerHTML = errBox(e.message); }
+}
+function renderMetrics() {
+    const m = state.metrics; if (!m) return;
+    const A = m.activation || {}; const F = m.funnel || {}; const E = m.engagement || {}; const M = m.money || {};
+    const setup = A.setup || []; const tt = A.ttfv || {}; const ta = A.true || {};
+    const all = F.all || {}; const weeks = F.weeks || [];
+    const ret = E.retention || []; const core = E.core || {}; const stick = E.stickiness || [];
+    // ===== 1) التفعيل
+    const setupRows = setup.map((r) => `<tr><td>${esc(r.label)}</td><td class="num">${nf(r.n)}</td>
+        <td class="num ${cls(ratio(r.done, r.n), 0.3, 0.12)}">${pctOf(r.done, r.n)} <small>(${nf(r.done)})</small></td>
+        <td class="num">${pctOf(r.student_only, r.n)}</td></tr>`).join('');
+    const ttBars = [
+        { n: 'أقل من ساعة', v: Number(tt.b_1h) || 0 }, { n: 'من ساعة لـ 24 ساعة', v: Number(tt.b_24h) || 0 },
+        { n: 'من يوم لـ 3 أيام', v: Number(tt.b_3d) || 0 }, { n: 'من 3 لـ 7 أيام', v: Number(tt.b_7d) || 0 },
+        { n: 'أكتر من أسبوع', v: Number(tt.b_more) || 0 }
+    ];
+    const trueRate = ratio(ta.act, ta.n);
+    // ===== 2) المسار
+    const steps = [
+        ['تسجيل حساب ← إضافة طالب', all.student, all.signed],
+        ['إضافة طالب ← تحديد موعد', all.sched, all.student],
+        ['تحديد موعد ← تسجيل أول حصة', all.lesson, all.sched, true],
+        ['أول حصة ← ميزة احتفاظ (تقرير ولي أمر / فلوس الشهر / تذكير دفع)', all.retain, all.lesson]
+    ];
+    const base = { s: ratio(all.student, all.signed), c: ratio(all.sched, all.student), l: ratio(all.lesson, all.sched), r: ratio(all.retain, all.lesson) };
+    const cmp = (v, b) => (v == null || b == null ? 'na' : v >= b * 1.1 ? 'c-good' : v <= b * 0.9 ? 'c-bad' : 'c-mid');
+    const weekRows = weeks.map((w) => {
+        const s1 = ratio(w.student, w.signed), s2 = ratio(w.sched, w.student), s3 = ratio(w.lesson, w.sched), s4 = ratio(w.retain, w.lesson);
+        return `<tr><td>${wkLabel(w.wk)}</td><td class="num">${nf(w.signed)}</td>
+            <td class="num ${cmp(s1, base.s)}">${pct(s1)}</td><td class="num ${cmp(s2, base.c)}">${pct(s2)}</td>
+            <td class="num ${cmp(s3, base.l)}">${pct(s3)}</td><td class="num ${cmp(s4, base.r)}">${pct(s4)}</td></tr>`;
+    }).join('');
+    // ===== 3) الرجوع
+    const cell = (x, e, n) => (Number(e) ? `<td class="num ${cls(ratio(x, e), 0.25, 0.1)}">${pctOf(x, e)}${Number(e) < Number(n) ? ' <small>جزئي</small>' : ''}</td>` : '<td class="num na">لسه</td>');
+    const retRows = ret.map((r) => `<tr><td>${wkLabel(r.wk)}</td><td class="num">${nf(r.n)}</td>${cell(r.w1, r.e1, r.n)}${cell(r.w2, r.e2, r.n)}${cell(r.w4, r.e4, r.n)}</tr>`).join('');
+    const coreRatio = ratio(core.core, Number(core.core || 0) + Number(core.light_only || 0));
+    const s0 = stick[0] || {};
+    const stickBars = [
+        { n: 'يوم واحد', v: Number(s0.d1) || 0 }, { n: 'يومين', v: Number(s0.d2) || 0 },
+        { n: '3 - 4 أيام', v: Number(s0.d3_4) || 0 }, { n: '5 - 7 أيام', v: Number(s0.d5_7) || 0 }
+    ];
+    const stickTrend = stick.map((w) => `<tr><td>${w.k === 0 ? 'آخر 7 أيام' : `من ${(w.k * 7 + 1).toLocaleString('ar-EG')} لـ ${(w.k * 7 + 7).toLocaleString('ar-EG')} يوم فاتوا`}</td><td class="num">${nf(w.teachers)}</td><td class="num"><b>${Number(w.avg_days || 0).toLocaleString('ar-EG')}</b> من ٧</td><td class="num">${pctOf(Number(w.d3_4 || 0) + Number(w.d5_7 || 0), w.teachers)}</td></tr>`).join('');
+    // ===== 4) الدفع
+    const hitRate = ratio(M.hit, M.teachers);
+    $('#p-metrics').innerHTML = `
+        <div class="note">الأرقام محسوبة من قاعدة البيانات مباشرة (من غير حساباتك كأدمن). الأسبوع بيبدأ السبت، والتوقيت توقيت مصر. آخر تحديث: ${fmtTime(m.generated_at)} — <a href="#" id="mx-reload">حدّثي</a></div>
+
+        <h2 class="sec">١. التفعيل — المدرس الجديد بيوصل لـ«لحظة القيمة» بسرعة؟</h2>
+        <div class="grid g-3">
+            <div class="card"><h3>نسبة إكمال أول خطوة (Setup Rate)</h3><p class="sub">ضاف أول طالب <b>وحدد له موعد</b> خلال أول ٢٤ ساعة من التسجيل</p>
+                <div class="table-wrap"><table class="mx-tbl"><thead><tr><th>سجّلوا</th><th>العدد</th><th>كمّلوا الخطوة</th><th>ضافوا طالب بس</th></tr></thead><tbody>${setupRows}</tbody></table></div>
+                <div class="mx-def">«النهارده» لسه ماعدّاش عليه ٢٤ ساعة، فالنسبة هتزيد لحد آخر اليوم.</div></div>
+            <div class="card"><h3>الوقت لأول حصة (Time to First Value)</h3><p class="sub">من التسجيل لحد أول حصة متسجلة فعلًا (آخر ٩٠ يوم)</p>
+                <div class="mx-row"><span class="mx-big">${hrs(tt.median_h)}</span><span class="sub">الوقت المعتاد (الوسيط)</span></div>
+                <div class="mx-def">نص المدرسين بين ${hrs(tt.p25_h)} و${hrs(tt.p75_h)} · سجّلوا حصة: ${nf(tt.with_lesson)} من ${nf(tt.signups)} (${pctOf(tt.with_lesson, tt.signups)})</div>
+                ${hbars(ttBars, { total: Math.max(1, Number(tt.with_lesson) || 0), fmt: (v) => `${nf(v)} (${pctOf(v, tt.with_lesson)})` })}</div>
+            <div class="card kpi ${trueRate != null && trueRate < 0.1 ? 'attn' : ''}"><h3>نسبة التفعيل الحقيقية (True Activation)</h3><p class="sub">٣ حصص على الأقل <b>أو</b> أول تقرير لولي أمر خلال أول ٧ أيام</p>
+                <div class="mx-big">${pct(trueRate)}</div>
+                <div class="mx-def">${nf(ta.act)} من ${nf(ta.n)} مدرس سجّلوا من ٧ لـ ٩٧ يوم · بالحصص: ${nf(ta.by_lessons)} · بالتقرير: ${nf(ta.by_report)}</div></div>
+        </div>
+
+        <h2 class="sec">٢. التسريب في المسار (Funnel Drop-off)</h2>
+        <div class="grid g-2">
+            <div class="card funnel"><h3>من كل خطوة للي بعدها (كل المسجلين)</h3><p class="sub">النسبة = اللي وصلوا للخطوة ÷ اللي وصلوا للخطوة اللي قبلها</p>
+                <div class="mx-steps">${steps.map(([lbl, a, b, key]) => `<div class="mx-step${key ? ' key' : ''}"><span>${key ? '⭐ ' : ''}${esc(lbl)}</span><b>${pctOf(a, b)} <small>(${nf(a)} من ${nf(b)})</small></b></div>`).join('')}</div>
+                <div class="mx-def">⭐ أهم رقم تراقبيه. «ميزة احتفاظ» = بعت تقرير لولي الأمر، أو شاف فلوس الشهر، أو فعّل/استخدم متابعة الدفع، أو بعت تذكير دفع.</div></div>
+            <div class="card"><h3>لكل دفعة أسبوعية لوحدها</h3><p class="sub">أخضر = أحسن من المتوسط بـ١٠٪ أو أكتر · أحمر = أقل</p>
+                <div class="table-wrap"><table class="mx-tbl"><thead><tr><th>أسبوع التسجيل</th><th>سجّلوا</th><th>← طالب</th><th>← موعد</th><th>← أول حصة</th><th>← احتفاظ</th></tr></thead><tbody>${weekRows || '<tr><td colspan="6" class="na">لسه مفيش بيانات</td></tr>'}</tbody></table></div>
+                <div class="mx-def">الدفعات الجديدة لسه بتكمّل، فنسبها بتزيد مع الوقت.</div></div>
+        </div>
+
+        <h2 class="sec">٣. الارتباط والرجوع</h2>
+        <div class="grid g-2">
+            <div class="card"><h3>الاحتفاظ الأسبوعي بالدفعات (Cohort Retention)</h3><p class="sub">كام في المية فتحوا البرنامج في الأسبوع ١ (يوم ٧–١٣)، والأسبوع ٢ (يوم ١٤–٢٠)، والأسبوع ٤ (يوم ٢٨–٣٤) من تسجيلهم</p>
+                <div class="table-wrap"><table class="mx-tbl"><thead><tr><th>الدفعة</th><th>العدد</th><th>أسبوع ١</th><th>أسبوع ٢</th><th>أسبوع ٤</th></tr></thead><tbody>${retRows || '<tr><td colspan="5" class="na">لسه مفيش بيانات</td></tr>'}</tbody></table></div>
+                <div class="mx-def">«لسه» = الأسبوع ده ماجاش لحد من الدفعة. «جزئي» = محسوبة على اللي عدّى عليهم الأسبوع بس. التتبع بدأ ١٢ أكتوبر.</div></div>
+            <div class="grid">
+                <div class="card kpi"><h3>نسبة المستخدمين الجادين (Core Usage)</h3><p class="sub">من المدرسين اللي فتحوا البرنامج آخر ٣٠ يوم</p>
+                    <div class="mx-big">${pct(coreRatio)}</div>
+                    <div class="mx-def">${nf(core.core)} بيستخدموا الحصص/الفلوس · ${nf(core.light_only)} ألعاب/مساعد/مصحف/سبورة بس · ${nf(Number(core.active30 || 0) - Number(core.core || 0) - Number(core.light_only || 0))} بيتفرجوا بس من غير ولا ده ولا ده · ${nf(core.msg_teachers)} بعتوا رسايل للطلاب</div>
+                    <div class="mx-def">النسبة = الجادين ÷ (الجادين + اللي بيستخدموا الأدوات الخفيفة بس).</div></div>
+                <div class="card"><h3>تكرار الاستخدام الأسبوعي (Stickiness)</h3><p class="sub">المدرس النشط بيفتح البرنامج كام يوم من ٧؟</p>
+                    <div class="mx-row"><span class="mx-big">${Number(s0.avg_days || 0).toLocaleString('ar-EG')}</span><span class="sub">يوم في المتوسط (آخر ٧ أيام، ${nf(s0.teachers)} مدرس)</span></div>
+                    ${hbars(stickBars, { total: Math.max(1, Number(s0.teachers) || 0), fmt: (v) => `${nf(v)} (${pctOf(v, s0.teachers)})` })}
+                    <div class="table-wrap"><table class="mx-tbl"><thead><tr><th>الفترة</th><th>نشطين</th><th>المتوسط</th><th>٣ أيام+</th></tr></thead><tbody>${stickTrend}</tbody></table></div></div>
+            </div>
+        </div>
+
+        <h2 class="sec">٤. التحويل للدفع</h2>
+        <div class="note">الفترة المجانية لكل المدرسين لحد آخر ديسمبر، فلسه مفيش حد مضطر يدفع، وأرقام الدفع هتبان بجد من يناير. المشتركين المدفوعين دلوقتي: <b>${nf(m.subs_active)}</b>.</div>
+        <div class="grid g-kpi">
+            <div class="card kpi"><div class="lbl">الوصول لسقف الباقة (Paywall Hit)</div><div class="num">${pct(hitRate)}</div>
+                <div class="hint">${nf(M.hit)} من ${nf(M.teachers)} مدرس · صفحة الاشتراك: ${nf(M.hit_page)} · ضغطوا على باقة: ${nf(M.hit_plan_click)} · نافذة «الميزة دي في الاحترافية»: ${nf(M.hit_modal)}${M.modal_tracking_since ? '' : ' (التتبع بتاعها لسه بادئ)'}</div></div>
+            <div class="card kpi"><div class="lbl">التحويل من شاشة الدفع</div><div class="num">${pctOf(M.hit_paid, M.hit)}</div>
+                <div class="hint">${nf(M.hit_paid)} دفعوا من ${nf(M.hit)} شافوا شاشة الدفع</div></div>
+            <div class="card kpi"><div class="lbl">من الفعّالين للمدفوعين</div><div class="num">${pctOf(M.active3_paid, M.active3)}</div>
+                <div class="hint">${nf(M.active3_paid)} دفعوا من ${nf(M.active3)} سجّلوا ٣ حصص أو أكتر</div></div>
+            <div class="card kpi"><div class="lbl">متوسط مدة التحويل</div><div class="num">${M.median_days_to_pay == null ? '—' : `${Number(M.median_days_to_pay).toLocaleString('ar-EG')} يوم`}</div>
+                <div class="hint">الوقت المعتاد من التسجيل لأول دفع (المتوسط ${M.avg_days_to_pay == null ? '—' : Number(M.avg_days_to_pay).toLocaleString('ar-EG')} يوم) · ${nf(M.paid)} دفعوا</div></div>
+        </div>
+        ${src('workflow <code>owner-metrics</code>: من profiles و students و schedules و lessons و group_sessions و subscription_payments و app_events (قراءة بس)')}`;
+    const r = $('#mx-reload'); if (r) r.addEventListener('click', (e) => { e.preventDefault(); loadMetrics(true); });
+}
+
 // ============================================================ التحميل والتبويبات
 let current = 'goal';
 const loaded = {};
@@ -1321,6 +1465,7 @@ async function switchTab(name) {
     $$('.panel').forEach((p) => p.classList.toggle('active', p.id === `p-${name}`));
     try { history.replaceState(null, '', `#${name}`); } catch (e) { /* تجاهل */ }
     if (name === 'live') { loadLive(); return; }
+    if (name === 'metrics') { loadMetrics(); return; }   // v56
     if (name === 'goal') {
         if (state.goal) { renderGoal(); return; }
         $('#p-goal').innerHTML = '<div class="loading">جاري حساب الأرقام…</div>';
@@ -1348,6 +1493,7 @@ async function switchTab(name) {
 }
 async function refreshAll() {
     state.overview = state.teachers = state.suggestions = state.health = state.goal = state.goalRows = null;
+    state.metrics = null;   // v56
     state.teachersEmails = false;
     if (window.TMBilling) window.TMBilling.reset();
     if (window.TMAdmin) window.TMAdmin.reset();
@@ -1369,7 +1515,7 @@ async function showApp(session) {
     $('#view-login').hidden = true; $('#view-app').hidden = false;
     $('#who').textContent = session.user.email || '';
     const hash = (location.hash || '').slice(1);
-    const first = ['goal', 'overview', 'billing', 'notify', 'books', 'games', 'videos', 'teachers', 'suggestions', 'problems', 'usage', 'live', 'flow'].includes(hash) ? hash : 'goal';
+    const first = ['goal', 'overview', 'billing', 'notify', 'books', 'games', 'videos', 'teachers', 'suggestions', 'problems', 'usage', 'live', 'flow', 'metrics'].includes(hash) ? hash : 'goal';
     if (window.TMAdmin) window.TMAdmin.badge();
     if (first !== 'goal') refreshGoal().catch(() => { /* الشريط اللي فوق بس، مش لازم */ });
     if (first === 'billing' || first === 'notify' || first === 'books') {   // مش محتاجة بيانات التتبع: تفتح على طول
