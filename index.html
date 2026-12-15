@@ -182,6 +182,13 @@ select.inp, input.inp, textarea.inp { border: 1px solid var(--line); border-radi
 
 /* الدخول والحالات */
 .login { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+.ac-list { display: grid; gap: 12px; }
+.ac-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.ac-head b { font-size: 16px; color: var(--primary); }
+.ac-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 10px 0 6px; }
+.ac-form label { display: grid; gap: 4px; font-size: 12.5px; color: var(--ink2); }
+.ac-form input, .ac-form select { min-height: 38px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font: inherit; background: var(--card); }
+.ac-form input[data-seats] { width: 90px; }
 .login .card { width: min(400px, 100%); padding: 26px; }
 .login h1 { margin: 0 0 4px; font-size: 21px; }
 .login p { margin: 0 0 18px; color: var(--ink2); font-size: 14px; }
@@ -341,6 +348,7 @@ h2.sec { font-size: 16px; margin: 22px 0 10px; color: var(--ink); }
             <button data-tab="overview">📈 نظرة عامة</button>
             <button data-tab="metrics">📊 المقاييس</button>
             <button data-tab="billing">💳 الاشتراكات <span class="cnt" id="cnt-bill" hidden></span></button>
+            <button data-tab="academies">🏫 الأكاديميات <span class="cnt" id="cnt-acad" hidden></span></button>
             <button data-tab="teachers">👩‍🏫 المدرسين <span class="cnt" id="cnt-risk" hidden></span></button>
             <button data-tab="notify">📣 الإشعارات</button>
             <button data-tab="books">📚 مراجعة الكتب <span class="cnt" id="cnt-books" hidden></span></button>
@@ -359,6 +367,7 @@ h2.sec { font-size: 16px; margin: 22px 0 10px; color: var(--ink); }
         <section class="panel" id="p-overview"><div class="loading">جاري التحميل…</div></section>
         <!-- الاشتراكات (billing.js) -->
         <section class="panel" id="p-billing"><div class="loading">جاري التحميل…</div></section>
+        <section class="panel" id="p-academies"><div class="loading">جاري التحميل…</div></section>
         <!-- المدرسين -->
         <section class="panel" id="p-teachers">
             <div class="filters" id="t-filters"></div>
@@ -1490,6 +1499,11 @@ async function switchTab(name) {
         else $(`#p-${name}`).innerHTML = errBox('ملف admin.js مش موجود جنب index.html.');
         return;
     }
+    if (name === 'academies') {   // v58
+        if (window.TMAcademies) window.TMAcademies.show();
+        else $('#p-academies').innerHTML = errBox('ملف academies.js مش موجود جنب index.html.');
+        return;
+    }
     if (name === 'billing') {
         if (window.TMBilling) window.TMBilling.show();
         else $('#p-billing').innerHTML = errBox('ملف billing.js مش موجود جنب index.html.');
@@ -1510,9 +1524,10 @@ async function refreshAll() {
     state.teachersEmails = false;
     if (window.TMBilling) window.TMBilling.reset();
     if (window.TMAdmin) window.TMAdmin.reset();
+    if (window.TMAcademies) window.TMAcademies.reset();
     const btn = $('#btn-refresh'); btn.disabled = true;
     try {
-        if (!['billing', 'notify', 'books'].includes(current)) { state.overview = await call('overview'); updateHealthPill(); }
+        if (!['billing', 'notify', 'books', 'academies'].includes(current)) { state.overview = await call('overview'); updateHealthPill(); }
         await switchTab(current);
         if (current !== 'goal') refreshGoal().catch(() => { /* الشريط بس */ });
     } catch (e) { if (e.message !== 'AUTH') toast(e.message); }
@@ -1579,5 +1594,6 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 </script>
 <script src="billing.js"></script>
 <script src="admin.js"></script>
+<script src="academies.js"></script>
 </body>
 </html>

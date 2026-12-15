@@ -20,6 +20,9 @@ window.TM_DASH_CONFIG = {
     // v56: الـ webhook بتاع workflow "owner-metrics" (تبويب 📊 المقاييس)
     METRICS_ENDPOINT: 'https://vmi3639126.contaboserver.net/webhook/owner-metrics',
 
+    // v58: الـ webhook بتاع workflow "academy" (تبويب 🏫 الأكاديميات)
+    ACADEMY_ENDPOINT: 'https://vmi3639126.contaboserver.net/webhook/academy',
+
     // v33: لينك مجموعة واتساب المدرسين (زرار جاهز في الإشعارات)
     COMMUNITY_URL: 'https://chat.whatsapp.com/LRWtf3mTrmBK6CA0FBwg3I',
 
