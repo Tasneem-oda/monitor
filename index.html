@@ -182,6 +182,33 @@ select.inp, input.inp, textarea.inp { border: 1px solid var(--line); border-radi
 
 /* الدخول والحالات */
 .login { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+.ac-list { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.ac-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.ac-head b { font-size: 16px; color: var(--primary); flex: 1; min-width: 0; }
+.ac-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin: 14px 0 12px; }
+.ac-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ac-tools input[type=search] { min-height: 38px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; font: inherit; min-width: 240px; flex: 1; max-width: 360px; background: var(--card); }
+.ac-facts { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--ink2); margin: 6px 0; }
+.ac-note { background: var(--gold-soft); border-radius: 10px; padding: 6px 10px; font-size: 13px; margin: 6px 0; }
+.ac-act { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.ac-act select { min-height: 32px; border: 1px solid var(--line); border-radius: 8px; padding: 2px 8px; font: inherit; font-size: 12.5px; background: var(--card); }
+.ac-over { border-color: #EBC3C3; background: linear-gradient(0deg, var(--bad-soft), var(--card) 75%); }
+.ac-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 10px 0 6px; }
+.ac-form label { display: grid; gap: 4px; font-size: 12.5px; color: var(--ink2); }
+.ac-form .ac-wide { grid-column: 1 / -1; }
+.ac-form input, .ac-form select, .ac-form textarea { min-height: 38px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font: inherit; background: var(--card); width: 100%; box-sizing: border-box; }
+.ac-preview { font-size: 13.5px; margin: 6px 0; }
+.ac-preview .bad, .ac-over .bad { color: var(--bad); }
+.ac-members, .ac-pays { display: grid; gap: 8px; }
+.ac-mem { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: grid; gap: 2px; }
+.ac-mem.left { opacity: .6; }
+.ac-mem-h { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.ac-payrow { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; align-items: center; border-bottom: 1px solid var(--line); padding: 6px 0; }
+.ac-payrow small { grid-column: 1 / 3; }
+.ac-payrow .btn { grid-row: 1 / 3; grid-column: 3; }
+.ac-payrow.void { opacity: .5; text-decoration: line-through; }
+.ac-log { display: grid; gap: 4px; font-size: 13px; max-height: 260px; overflow: auto; }
+@media (max-width: 600px) { .ac-list { grid-template-columns: 1fr; } .ac-tools input[type=search] { min-width: 0; max-width: none; } }
 .login .card { width: min(400px, 100%); padding: 26px; }
 .login h1 { margin: 0 0 4px; font-size: 21px; }
 .login p { margin: 0 0 18px; color: var(--ink2); font-size: 14px; }
@@ -341,6 +368,7 @@ h2.sec { font-size: 16px; margin: 22px 0 10px; color: var(--ink); }
             <button data-tab="overview">📈 نظرة عامة</button>
             <button data-tab="metrics">📊 المقاييس</button>
             <button data-tab="billing">💳 الاشتراكات <span class="cnt" id="cnt-bill" hidden></span></button>
+            <button data-tab="academies">🏫 الأكاديميات <span class="cnt" id="cnt-acad" hidden></span></button>
             <button data-tab="teachers">👩‍🏫 المدرسين <span class="cnt" id="cnt-risk" hidden></span></button>
             <button data-tab="notify">📣 الإشعارات</button>
             <button data-tab="books">📚 مراجعة الكتب <span class="cnt" id="cnt-books" hidden></span></button>
@@ -359,6 +387,7 @@ h2.sec { font-size: 16px; margin: 22px 0 10px; color: var(--ink); }
         <section class="panel" id="p-overview"><div class="loading">جاري التحميل…</div></section>
         <!-- الاشتراكات (billing.js) -->
         <section class="panel" id="p-billing"><div class="loading">جاري التحميل…</div></section>
+        <section class="panel" id="p-academies"><div class="loading">جاري التحميل…</div></section>
         <!-- المدرسين -->
         <section class="panel" id="p-teachers">
             <div class="filters" id="t-filters"></div>
@@ -1348,6 +1377,7 @@ function renderMetrics() {
     const setup = A.setup || []; const tt = A.ttfv || {}; const ta = A.true || {};
     const all = F.all || {}; const weeks = F.weeks || [];
     const ret = E.retention || []; const core = E.core || {}; const stick = E.stickiness || [];
+    const P = m.push || null;
     // ===== 1) التفعيل
     const setupRows = setup.map((r) => `<tr><td>${esc(r.label)}</td><td class="num">${nf(r.n)}</td>
         <td class="num ${cls(ratio(r.done, r.n), 0.3, 0.12)}">${pctOf(r.done, r.n)} <small>(${nf(r.done)})</small></td>
@@ -1441,7 +1471,19 @@ function renderMetrics() {
             <div class="card kpi"><div class="lbl">متوسط مدة التحويل</div><div class="num">${M.median_days_to_pay == null ? '—' : `${Number(M.median_days_to_pay).toLocaleString('ar-EG')} يوم`}</div>
                 <div class="hint">الوقت المعتاد من التسجيل لأول دفع (المتوسط ${M.avg_days_to_pay == null ? '—' : Number(M.avg_days_to_pay).toLocaleString('ar-EG')} يوم) · ${nf(M.paid)} دفعوا</div></div>
         </div>
-        ${src('workflow <code>owner-metrics</code>: من profiles و students و schedules و lessons و group_sessions و subscription_payments و app_events (قراءة بس)')}`;
+        ${P ? `<h2 class="sec">٥. إشعارات الموبايل — هتوصل لكام مدرس فعلًا؟</h2>
+        <div class="note">إشعار المونيتور بيتبعت لكل المدرسين، بس بيظهر برّه التطبيق <b>بس</b> عند اللي التنبيهات شغالة عندهم. الباقي بيشوفه جوه البرنامج لما يفتحوه (فعشان كده «شافوه» بتبقى نسبة صغيرة). من v92 البرنامج بيطلب التنبيهات من أول دخول على الأجهزة اللي تقدر، وبيصلّح الأجهزة المتلخبطة لوحده.</div>
+        <div class="grid g-kpi">
+            <div class="card kpi"><div class="lbl">التنبيهات شغالة (على الخادم)</div><div class="num ${cls(ratio(P.server_ok, P.teachers), 0.4, 0.15)}">${pctOf(P.server_ok, P.teachers)}</div>
+                <div class="hint">${nf(P.server_ok)} من ${nf(P.teachers)} مدرس — دول بس اللي إشعار الموبايل بيوصلهم</div></div>
+            <div class="card kpi"><div class="lbl">من النشطين آخر ٣٠ يوم</div><div class="num ${cls(ratio(P.active30_ok, P.active30), 0.6, 0.3)}">${pctOf(P.active30_ok, P.active30)}</div>
+                <div class="hint">${nf(P.active30_ok)} من ${nf(P.active30)} مدرس نشط</div></div>
+            <div class="card kpi"><div class="lbl">موافقين من الجهاز</div><div class="num">${nf(P.device_on)}</div>
+                <div class="hint">سمحوا بالتنبيهات على جهازهم (ممكن لسه مش مربوطين بالخادم)</div></div>
+            <div class="card kpi"><div class="lbl">إشعار التجربة</div><div class="num">${nf(P.test_shown)} ✓ / ${nf(P.test_not_shown)} ✗</div>
+                <div class="hint">قالوا «ظهر» / «ماظهرش» بعد إشعار التجربة (الجديد في v92)</div></div>
+        </div>` : ''}
+        ${src('workflow <code>owner-metrics</code>: من profiles و students و schedules و lessons و group_sessions و subscription_payments و app_events و teacher_settings (قراءة بس)')}`;
     const r = $('#mx-reload'); if (r) r.addEventListener('click', (e) => { e.preventDefault(); loadMetrics(true); });
 }
 
@@ -1477,6 +1519,11 @@ async function switchTab(name) {
         else $(`#p-${name}`).innerHTML = errBox('ملف admin.js مش موجود جنب index.html.');
         return;
     }
+    if (name === 'academies') {   // v58
+        if (window.TMAcademies) window.TMAcademies.show();
+        else $('#p-academies').innerHTML = errBox('ملف academies.js مش موجود جنب index.html.');
+        return;
+    }
     if (name === 'billing') {
         if (window.TMBilling) window.TMBilling.show();
         else $('#p-billing').innerHTML = errBox('ملف billing.js مش موجود جنب index.html.');
@@ -1497,9 +1544,10 @@ async function refreshAll() {
     state.teachersEmails = false;
     if (window.TMBilling) window.TMBilling.reset();
     if (window.TMAdmin) window.TMAdmin.reset();
+    if (window.TMAcademies) window.TMAcademies.reset();
     const btn = $('#btn-refresh'); btn.disabled = true;
     try {
-        if (!['billing', 'notify', 'books'].includes(current)) { state.overview = await call('overview'); updateHealthPill(); }
+        if (!['billing', 'notify', 'books', 'academies'].includes(current)) { state.overview = await call('overview'); updateHealthPill(); }
         await switchTab(current);
         if (current !== 'goal') refreshGoal().catch(() => { /* الشريط بس */ });
     } catch (e) { if (e.message !== 'AUTH') toast(e.message); }
@@ -1566,5 +1614,6 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 </script>
 <script src="billing.js"></script>
 <script src="admin.js"></script>
+<script src="academies.js"></script>
 </body>
 </html>
