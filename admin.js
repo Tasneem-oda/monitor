@@ -312,12 +312,14 @@ function renderNotify() {
     const P = $('#p-notify');
     P.innerHTML = `${composerHtml()}
         <div class="card nt-hist" style="margin-top:14px"><div class="section-title" style="margin-top:0">🕘 اللي اتبعت قبل كده</div><div id="nt-hist">${histHtml()}</div></div>
+        <div id="nt-auto" style="margin-top:14px"></div>
         <div id="nt-journey" style="margin-top:14px"></div>`;
     bindComposer();
     updateCount();
     if (draft.audience.segment === 'teachers') renderTeacherPicker();
     loadHist();
     journeyHtml().then((h) => { const j = $('#nt-journey'); if (j) j.innerHTML = h; });
+    if (window.TMNudges) window.TMNudges.render($('#nt-auto'));   // v60: التذكير اليومي التلقائي (nudges.js)
     $('#nt-hist').addEventListener('click', async (e) => {
         const b = e.target.closest('[data-ha]'); if (!b) return;
         const a = (hist || []).find((x) => x.id === b.closest('[data-aid]').dataset.aid); if (!a) return;
