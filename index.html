@@ -1004,10 +1004,10 @@ function renderFlow() {
             ${node('✅', '<code>subscriptions</code>', 'status = active · plan · paid_until. البرنامج بيقرا ده وبيتفتح للمدرس على طول')}
         </div></div></div>
 
-        <div class="card" style="margin-top:14px"><h3>التذكير اليومي التلقائي (v60)</h3><p class="sub">تذكير المدرسين اللي واقفين في أول خطوة، من غير ما تعملي حاجة</p>
+        <div class="card" style="margin-top:14px"><h3>التذكير اليومي التلقائي (v62)</h3><p class="sub">تذكير المدرسين اللي واقفين في أول خطوة، من غير ما تعملي حاجة</p>
         <div class="flow"><div class="flow-row">
             ${node('⏰', 'n8n: owner-nudges', 'كل ساعة بيدوّر على اللي الساعة عندهم بين 1 الضهر و9 بليل')}${arr}
-            ${node('🔎', 'مين يستاهل', 'فعّل الإشعارات ومفيش طالب بعد يوم · أول طالب ومفيش ميعاد · ميعاد ومفيش ولا حصة')}${arr}
+            ${node('🔎', 'مين يستاهل', 'فعّل الإشعارات ومفيش طالب بعد يوم · أول طالب ومفيش ميعاد · ميعاد ومفيش ولا حصة · ونشط ومش في جروب الواتساب (مرة في الأسبوع)')}${arr}
             ${node('🔔', '<code>notifications</code> + OneSignal', 'تذكير واحد في اليوم بلون مميز، صيغة مختلفة كل يوم، 14 بالكتير، والضغطة بتفتح الخطوة')}${arr}
             ${node('📊', 'تبويب الإشعارات', 'الأرقام والأسماء والصيغ اللي اتبعتت')}
         </div></div></div>
@@ -1552,7 +1552,7 @@ async function refreshAll() {
     state.teachersEmails = false;
     if (window.TMBilling) window.TMBilling.reset();
     if (window.TMAdmin) window.TMAdmin.reset();
-    if (window.TMNudges) window.TMNudges.reset();   // v60
+    if (window.TMNudges) window.TMNudges.reset();   // v60–v62
     if (window.TMAcademies) window.TMAcademies.reset();
     const btn = $('#btn-refresh'); btn.disabled = true;
     try {

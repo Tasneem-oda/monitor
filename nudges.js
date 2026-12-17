@@ -1,10 +1,11 @@
 /**
- * nudges.js — v60: 🤖 التذكير اليومي التلقائي (جوه تبويب 📣 الإشعارات)
+ * nudges.js — v62: 🤖 التذكير اليومي التلقائي (جوه تبويب 📣 الإشعارات)
  *   كل يوم، الساعة 1 الضهر لـ 9 بليل بتوقيت كل مدرس، workflow «owner-nudges» في n8n بيبعت تذكير واحد بالكتير لكل مدرس:
  *     1) عمل حساب وفعّل الإشعارات وعدّى يوم ولسه مضافش طالب
  *     2) ضاف أول طالب من يوم ولسه محددش ميعاد ولا سجّل حصة
  *     3) حدد ميعاد من يوم ولسه ماسجّلش ولا حصة جوه البرنامج
- *   الضغط على التذكير بيفتح الخطوة نفسها على طول (إضافة طالب / إضافة ميعاد للطالب / تسجيل حصته).
+ *     4) أسبوعيًا: نشط على البرنامج آخر 7 أيام ومش في أي مرحلة من اللي فوق ولسه ماانضمش لجروب الواتساب
+ *   الضغط على التذكير بيفتح الخطوة نفسها على طول (إضافة طالب / إضافة ميعاد للطالب / تسجيل حصته / الجروب في واتساب).
  *   كل يوم بصيغة مختلفة (14 صيغة لكل نوع)، وبيقف لوحده أول ما المدرس يعمل الخطوة أو بعد 14 تذكير.
  * الملف ده بيعرض الأرقام والأسماء والصيغ اللي اتبعتت بس، مابيبعتش حاجة.
  */
@@ -19,7 +20,8 @@ const EP = CFG.NUDGES_ENDPOINT || String(CFG.ENDPOINT || '').replace(/owner-dash
 const KINDS = {
     no_student: { icon: '👤', label: 'فعّلوا الإشعارات ولسه ماضافوش طالب', short: 'أول طالب' },
     no_schedule: { icon: '🗓️', label: 'ضافوا أول طالب ولسه ماحددوش ميعاد ولا سجّلوا حصة', short: 'أول ميعاد' },
-    no_lesson: { icon: '▶️', label: 'حددوا ميعاد ولسه ماسجّلوش ولا حصة جوه البرنامج', short: 'أول حصة' }
+    no_lesson: { icon: '▶️', label: 'حددوا ميعاد ولسه ماسجّلوش ولا حصة جوه البرنامج', short: 'أول حصة' },
+    community: { icon: '🤝', label: 'نشطين ولسه ماانضموش لجروب الواتساب (تذكير أسبوعي)', short: 'الجروب' }
 };
 
 const st = document.createElement('style');
@@ -42,7 +44,7 @@ st.textContent = `
 .ng-msg:last-child{border-bottom:0}
 .ng-msg b{display:block}.ng-msg span{color:var(--ink2);display:block;line-height:1.7}
 .ng-msg small{color:var(--ink3)}
-@media (max-width:600px){.ng-k{grid-template-columns:repeat(2,minmax(0,1fr))}.ng-k .num{font-size:22px}.ng-row{row-gap:2px}.ng-row b{flex-basis:100%}.ng-row small.su{display:none}.ng-h th,.ng-h td{padding:8px 6px;font-size:12.5px;white-space:normal}}`;
+@media (max-width:600px){.ng-k{grid-template-columns:repeat(2,minmax(0,1fr))}.ng-k .num{font-size:22px}.ng-row{row-gap:2px}.ng-row b{flex-basis:100%}.ng-row small.su{display:none}.ng-h th,.ng-h td{padding:7px 4px;font-size:12px;white-space:normal}}`;
 document.head.appendChild(st);
 
 let cache = null;          // آخر رد من السيرفر (بيتصفّر لما الأدمن يخرج)
@@ -73,23 +75,26 @@ function html(r) {
     const n = r.now || {}; const c = r.conversion || {}; const rules = r.rules || {};
     const L = r.lists || {}; const H = r.history || []; const M = r.messages || [];
     return `<div class="card"><div class="section-title" style="margin-top:0"><h2>🤖 التذكير اليومي التلقائي</h2><p>بيتبعت لوحده كل يوم · اتحدّث ${esc(ago(r.generated_at))}</p></div>
-        <div class="note" style="margin:0 0 6px">كل يوم من ${esc(hour(rules.from || '13:00'))} لـ ${esc(hour(rules.to || '21:00'))} بتوقيت كل مدرس: تذكير واحد بالكتير في اليوم (في الجرس + على الموبايل بأيقونة وصورة ملوّنة للي مفعّلين الإشعارات)، و<b>كل يوم بصيغة مختلفة</b>، والضغط عليه بيفتح الخطوة المطلوبة على طول. بيقف لوحده أول ما المدرس يعمل الخطوة، أو بعد ${nf(rules.cap || 14)} تذكير عشان مانزعجوش.</div>
+        <div class="note" style="margin:0 0 6px">كل يوم من ${esc(hour(rules.from || '13:00'))} لـ ${esc(hour(rules.to || '21:00'))} بتوقيت كل مدرس: تذكير واحد بالكتير في اليوم (في الجرس + على الموبايل بأيقونة وصورة ملوّنة للي مفعّلين الإشعارات)، و<b>كل يوم بصيغة مختلفة</b>، والضغط عليه بيفتح الخطوة المطلوبة على طول. بيقف لوحده أول ما المدرس يعمل الخطوة، أو بعد ${nf(rules.cap || 14)} تذكير عشان مانزعجوش.<br>🤝 واللي نشط على البرنامج آخر 7 أيام ومش محتاج تذكير خطوة ولسه ماانضمش لجروب الواتساب، بيوصله تذكير <b>مرة في الأسبوع</b> بالانضمام (${nf(rules.cap_week || 8)} بالكتير)، والضغط عليه بيفتح الجروب في واتساب. «انضم» = داس على لينك الجروب أو قال إنه فيه بالفعل.</div>
         <div class="ng-k">
             ${kpi('👤 فعّلوا الإشعارات ومفيش طالب', n.no_student_push, `بعد يوم من التسجيل · من ${nf(n.no_student_all)} مالهمش طلاب خالص`, n.no_student_push ? 'attn' : '')}
             ${kpi('🗓️ ضافوا طالب ومفيش ميعاد ولا حصة', n.no_schedule, `${nf(n.no_schedule_push)} منهم الإشعار بيوصلهم على الموبايل`, n.no_schedule ? 'attn' : '')}
             ${kpi('▶️ عندهم ميعاد ومفيش ولا حصة', n.no_lesson, `${nf(n.no_lesson_push)} منهم الإشعار بيوصلهم على الموبايل`, n.no_lesson ? 'attn' : '')}
+            ${kpi('🤝 نشطين ومش في الجروب', n.community, `${nf(n.community_push)} على الموبايل · ${nf(n.joined)} انضموا · ${nf(n.active7)} نشطين الأسبوع ده`, n.community ? 'attn' : '')}
             ${kpi('📨 اتبعت النهارده', n.sent_today, 'بتوقيت مصر')}
-            ${kpi(`✋ خلصوا الـ ${nf(rules.cap || 14)} تذكير`, n.capped, 'مش هيوصلهم تاني')}
+            ${kpi('✋ خلصوا التذكيرات', n.capped, `${nf(rules.cap || 14)} للخطوة · ${nf(rules.cap_week || 8)} للجروب · مش هيوصلهم تاني`)}
             ${kpi('✅ ضافوا طالب بعد التذكير', c.a_done, `من ${nf(c.a_teachers)} وصلهم (${pct(c.a_done, c.a_teachers)})`)}
             ${kpi('✅ حددوا ميعاد أو سجّلوا حصة بعده', c.b_done, `من ${nf(c.b_teachers)} وصلهم (${pct(c.b_done, c.b_teachers)})`)}
             ${kpi('✅ سجّلوا أول حصة بعد التذكير', c.c_done, `من ${nf(c.c_teachers)} وصلهم (${pct(c.c_done, c.c_teachers)})`)}
+            ${kpi('✅ انضموا للجروب بعد التذكير', c.d_done, `من ${nf(c.d_teachers)} وصلهم (${pct(c.d_done, c.d_teachers)})`)}
         </div>
         ${listBlock('no_student', L.no_student || [])}
         ${listBlock('no_schedule', L.no_schedule || [])}
         ${listBlock('no_lesson', L.no_lesson || [])}
+        ${listBlock('community', L.community || [])}
         <div class="section-title"><h2 style="font-size:16px">📅 آخر ${nf(14)} يوم</h2><p>اتبعت / فتحوه من الجرس</p></div>
-        ${H.length ? `<div class="table-wrap"><table class="ng-h"><thead><tr><th>اليوم</th><th>${KINDS.no_student.icon} ${KINDS.no_student.short}</th><th>${KINDS.no_schedule.icon} ${KINDS.no_schedule.short}</th><th>${KINDS.no_lesson.icon} ${KINDS.no_lesson.short}</th></tr></thead><tbody>
-            ${H.map((h) => `<tr><td>${esc(day(h.d))}</td><td class="num">${nf(h.a_sent || 0)} / ${nf(h.a_read || 0)}</td><td class="num">${nf(h.b_sent || 0)} / ${nf(h.b_read || 0)}</td><td class="num">${nf(h.c_sent || 0)} / ${nf(h.c_read || 0)}</td></tr>`).join('')}
+        ${H.length ? `<div class="table-wrap"><table class="ng-h"><thead><tr><th>اليوم</th><th>${KINDS.no_student.icon} ${KINDS.no_student.short}</th><th>${KINDS.no_schedule.icon} ${KINDS.no_schedule.short}</th><th>${KINDS.no_lesson.icon} ${KINDS.no_lesson.short}</th><th>${KINDS.community.icon} ${KINDS.community.short}</th></tr></thead><tbody>
+            ${H.map((h) => `<tr><td>${esc(day(h.d))}</td><td class="num">${nf(h.a_sent || 0)} / ${nf(h.a_read || 0)}</td><td class="num">${nf(h.b_sent || 0)} / ${nf(h.b_read || 0)}</td><td class="num">${nf(h.c_sent || 0)} / ${nf(h.c_read || 0)}</td><td class="num">${nf(h.d_sent || 0)} / ${nf(h.d_read || 0)}</td></tr>`).join('')}
             </tbody></table></div>` : '<div class="empty" style="padding:12px">لسه مااتبعتش تذكيرات.</div>'}
         <details class="ng-list"><summary>💬 الصيغ اللي اتبعتت <span class="tag mute">${nf(M.length)}</span></summary><div class="bd">
             ${M.length ? M.map((m) => `<div class="ng-msg"><b>${esc(m.title)}</b><span>${esc(m.body)}</span><small>${(KINDS[m.kind] || {}).icon || ''} اتبعتت لـ ${nf(m.sent)} · آخر مرة ${esc(ago(m.last_at))}</small></div>`).join('') : '<div class="empty" style="padding:12px">هتظهر هنا أول ما التذكيرات تبدأ.</div>'}
