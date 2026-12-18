@@ -104,6 +104,7 @@ function render() {
     }));
     const daysLeftTrial = trialEnd ? daysTo(trialEnd) : null;
     root.innerHTML = `
+        <div class="card" id="bl-payreq" hidden></div>
         <div class="grid g-kpi">${tiles.map((t) => `<div class="card kpi ${t.cls || ''}" ${t.go ? `data-bgo="${t.go}"` : ''}>
             <div class="lbl">${t.l}</div><div class="num">${t.v}</div><div class="hint">${esc(t.h)}</div></div>`).join('')}</div>
         ${daysLeftTrial !== null && daysLeftTrial > 0 && Number(c.trial) ? `<div class="note" style="margin-top:14px">🎁 الفترة المجانية بتخلص <b>${dLong(trialEnd)}</b> (فاضل ${nf(daysLeftTrial)} يوم)، و<b>${nf(c.trial)}</b> مدرس لسه فيها.
@@ -138,6 +139,7 @@ function render() {
         B.tFilter = g; renderTeachers(); $('#bl-teachers-title').scrollIntoView({ behavior: 'smooth' });
     }));
     renderActivate(); renderRenewals(); renderTeachers(); renderPayments();
+    if (window.TMPayReq) window.TMPayReq.mount($('#bl-payreq'));   // v63: طلبات الدفع من البرنامج
 }
 
 // v44: آخر يوم في عرض الشهر (لازم يطابق app_settings.offer_until في قاعدة البيانات)
