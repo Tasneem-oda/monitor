@@ -1,5 +1,5 @@
 /**
- * payreq.js — v63 (+v64: تحويلات المحفظة اللي ماطابقتش): طلبات الدفع من جوه البرنامج (فودافون كاش / إنستاباي + صورة التحويل)
+ * payreq.js — v63 (+v64: تحويلات المحفظة اللي ماطابقتش، +v65: طلب من غير صورة): طلبات الدفع من جوه البرنامج (فودافون كاش / إنستاباي + صورة التحويل)
  * بيظهر أول تبويب "الاشتراكات"، و«وصل — فعّلي» بيفعّل الاشتراك بنفس billing_activate.
  * بيكلّم workflow "payment-request" ← دالة payment_request_api (DB_payment_requests.sql)
  */
@@ -55,7 +55,8 @@ function card(r) {
     if (st.status === 'active' && st.paid_until && new Date(st.paid_until) > new Date()) flags.push(`ℹ️ مشترك أصلًا لحد ${new Date(st.paid_until).toLocaleDateString('ar-EG', { timeZone: TZ, day: 'numeric', month: 'long' })} (التفعيل هيتضاف بعدها)`);
     const busy = !!P.busy[r.id];
     return `<div class="pr-card" data-id="${esc(r.id)}">
-        <div class="pr-img" data-img="${esc(r.proof_path)}"><span class="loading" style="padding:0">الصورة…</span></div>
+        ${r.proof_path ? `<div class="pr-img" data-img="${esc(r.proof_path)}"><span class="loading" style="padding:0">الصورة…</span></div>`
+            : '<div class="pr-img pr-noimg"><span>📵 من غير صورة<br><small>اتأكدي من المحفظة بالرقم/الاسم والمبلغ</small></span></div>'}
         <div class="pr-body">
             <div class="pr-top"><b>${esc(t.name || 'مدرس')}</b><span class="pr-ago">${ago(r.created_at)}</span></div>
             <div class="bl-meta"><span dir="ltr">${esc(t.email || '')}</span>${t.phone ? ` · <span dir="ltr">${esc(t.phone)}</span>` : ''}</div>
@@ -84,7 +85,7 @@ function doneRow(r) {
     return `<tr><td>${dt(r.reviewed_at || r.created_at)}</td><td><b>${esc(t.name || '')}</b></td><td>${esc(planName(r.plan))}</td><td class="num">${money(r.price)}</td>
         <td>${esc(METHOD[r.method] || '')} <span dir="ltr" class="mute">${esc(r.sender)}</span></td>
         <td><span class="tag ${tag[1]}">${tag[0]}</span>${r.reject_reason ? ` <small class="mute">${esc(r.reject_reason)}</small>` : ''}${wa ? ` <a class="btn sm wa" href="${wa}" target="_blank" rel="noopener">تأكيد على واتساب</a>` : ''}</td>
-        <td><button class="linkbtn" type="button" data-view="${esc(r.proof_path)}">الصورة</button></td></tr>`;
+        <td>${r.proof_path ? `<button class="linkbtn" type="button" data-view="${esc(r.proof_path)}">الصورة</button>` : '<span class="mute">من غير صورة</span>'}</td></tr>`;
 }
 
 function render(box) {
@@ -234,6 +235,7 @@ css.textContent = `
 .pr-card { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 14px; border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: var(--card); }
 @media (max-width: 640px) { .pr-card { grid-template-columns: 1fr; } }
 .pr-img { min-height: 140px; border-radius: 10px; background: var(--soft); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.pr-noimg { text-align: center; color: var(--ink3); padding: 10px; line-height: 1.6; }
 .pr-img img { width: 100%; max-height: 260px; object-fit: contain; display: block; cursor: zoom-in; }
 .pr-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .pr-top b { font-size: 16px; }
