@@ -26,6 +26,9 @@ window.TM_DASH_CONFIG = {
     // v60: الـ webhook بتاع workflow "owner-nudges" (التذكير اليومي التلقائي في تبويب 📣 الإشعارات)
     NUDGES_ENDPOINT: 'https://vmi3639126.contaboserver.net/webhook/owner-nudges',
 
+    // v65: الـ webhook بتاع workflow "owner-reminders" (تبويب 🤖 التذكيرات التلقائية: أرقام كل التذكيرات اللي بتتبعت لوحدها)
+    REMINDERS_ENDPOINT: 'https://vmi3639126.contaboserver.net/webhook/owner-reminders',
+
     // v63: الـ webhook بتاع workflow "payment-request" (طلبات الدفع من جوه البرنامج في تبويب 💳 الاشتراكات)
     PAYREQ_ENDPOINT: 'https://vmi3639126.contaboserver.net/webhook/payment-request',
 
