@@ -367,7 +367,7 @@ h2.sec { font-size: 16px; margin: 22px 0 10px; color: var(--ink); }
             <button data-tab="goal" class="active">🎯 الهدف</button>
             <button data-tab="overview">📈 نظرة عامة</button>
             <button data-tab="metrics">📊 المقاييس</button>
-            <button data-tab="billing">💳 الاشتراكات <span class="cnt" id="cnt-bill" hidden></span></button>
+            <button data-tab="billing">💳 الاشتراكات <span class="cnt" id="cnt-bill" hidden></span><span class="cnt" id="cnt-payreq" hidden title="طلبات دفع مستنية"></span></button>
             <button data-tab="academies">🏫 الأكاديميات <span class="cnt" id="cnt-acad" hidden></span></button>
             <button data-tab="teachers">👩‍🏫 المدرسين <span class="cnt" id="cnt-risk" hidden></span></button>
             <button data-tab="notify">📣 الإشعارات</button>
@@ -1574,6 +1574,7 @@ async function showApp(session) {
     const hash = (location.hash || '').slice(1);
     const first = ['goal', 'overview', 'billing', 'notify', 'books', 'games', 'videos', 'teachers', 'suggestions', 'problems', 'usage', 'live', 'flow', 'metrics'].includes(hash) ? hash : 'goal';
     if (window.TMAdmin) window.TMAdmin.badge();
+    if (window.TMPayReq) window.TMPayReq.badge();   // v63: عدد طلبات الدفع المستنية على تبويب الاشتراكات
     if (first !== 'goal') refreshGoal().catch(() => { /* الشريط اللي فوق بس، مش لازم */ });
     if (first === 'billing' || first === 'notify' || first === 'books') {   // مش محتاجة بيانات التتبع: تفتح على طول
         switchTab(first);
@@ -1622,6 +1623,7 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 })();
 </script>
 <script src="billing.js"></script>
+<script src="payreq.js"></script>
 <script src="admin.js"></script>
 <script src="nudges.js"></script>
 <script src="academies.js"></script>
