@@ -495,10 +495,33 @@ const fmtTime = (t) => t ? new Date(t).toLocaleTimeString('ar-EG', { hour: 'nume
 // ============================================================ الاتصال
 let state = { days: 30, overview: null, teachers: null, suggestions: null, health: null, feed: null, goal: null, goalRows: null, goalBillingOk: false, tFilter: 'risk', tSearch: '', sFilter: 'open' };
 
-async function call(section, extra = {}, endpoint = CFG.ENDPOINT) {
-    const { data } = await sb.auth.getSession();
+// v66: الجلسة ماتتقفلش غير لو Supabase نفسه قال إنها انتهت فعلًا.
+// قبل كده أي 401 من n8n (حتى لو سببه إن n8n ماقدرش يوصل لـ Supabase لحظتها: DNS/بطء) كان بيعمل خروج.
+const NET_MSG = 'مقدرناش نوصل لـ n8n. اتأكدي من النت ومن الروابط في config.js.';
+const TEMP_AUTH_MSG = 'الخادم مقدرش يتأكد من دخولك دلوقتي (مشكلة مؤقتة). إنتي لسه داخلة، جرّبي تاني كمان شوية.';
+// خطأ مؤقت (نت/خادم) مش معناه إن الجلسة انتهت
+const isTempAuthError = (err) => !!err && (err.name === 'AuthRetryableFetchError' || !err.status || err.status >= 500);
+async function currentToken() {
+    const { data, error } = await sb.auth.getSession();
     const token = data && data.session ? data.session.access_token : null;
-    if (!token) { showLogin(); throw new Error('AUTH'); }
+    if (token) return token;
+    if (isTempAuthError(error)) throw new Error('مفيش اتصال دلوقتي. اتأكدي من النت وجرّبي تاني.');
+    showLogin('انتهت الجلسة، ادخلي تاني.'); throw new Error('AUTH');
+}
+async function sessionExpired() { await sb.auth.signOut({ scope: 'local' }); showLogin('انتهت الجلسة، ادخلي تاني.'); return new Error('AUTH'); }
+async function call(section, extra = {}, endpoint = CFG.ENDPOINT) {
+    let res = await post(endpoint, await currentToken(), section, extra);
+    if (res.status === 401) {
+        // نجدد التوكن ونجرّب مرة كمان قبل ما نخرج
+        const { data: r, error } = await sb.auth.refreshSession();
+        if (error && !isTempAuthError(error)) throw await sessionExpired();
+        if (error || !r || !r.session) throw new Error(TEMP_AUTH_MSG);
+        res = await post(endpoint, r.session.access_token, section, extra);
+        if (res.status === 401) throw new Error(TEMP_AUTH_MSG);   // Supabase لسه شايفة الجلسة سليمة: يبقى المشكلة في n8n
+    }
+    return readBody(res, endpoint);
+}
+async function post(endpoint, token, section, extra) {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 30000);
     let res;
@@ -509,14 +532,16 @@ async function call(section, extra = {}, endpoint = CFG.ENDPOINT) {
             body: JSON.stringify({ section, days: state.days, ...extra })
         });
     } catch (e) {
-        throw new Error(e.name === 'AbortError' ? 'الخادم اتأخر في الرد. جرّبي تاني.' : 'مقدرناش نوصل لـ n8n. اتأكدي من النت ومن الروابط في config.js.');
+        throw new Error(e.name === 'AbortError' ? 'الخادم اتأخر في الرد. جرّبي تاني.' : NET_MSG);
     } finally { clearTimeout(timer); }
+    return res;
+}
+async function readBody(res, endpoint) {
     if (res.status === 404) throw new Error(`workflow "${String(endpoint).split('/').pop()}" مش متفعّل في n8n (404).`);
     let body = null;
     try { body = await res.json(); } catch (e) { /* تجاهل */ }
-    if (res.status === 401) { await sb.auth.signOut(); showLogin('انتهت الجلسة، ادخلي تاني.'); throw new Error('AUTH'); }
     if (res.status === 403 || (body && body.error && body.error.code === 'FORBIDDEN')) {
-        await sb.auth.signOut();
+        await sb.auth.signOut({ scope: 'local' });   // v66: local عشان مايخرجش الحساب من باقي الأجهزة
         showLogin('الحساب ده مش من حسابات الإدارة. ضيفيه في جدول app_admins (الشرح في README).');
         throw new Error('AUTH');
     }
@@ -1608,7 +1633,7 @@ $('#login-form').addEventListener('submit', async (e) => {
     if (error) { showLogin(/fetch|network/i.test(error.message) ? 'مفيش اتصال. اتأكدي من النت.' : 'الإيميل أو كلمة المرور غلط.'); return; }
     showApp(data.session);
 });
-$('#btn-logout').addEventListener('click', async () => { await sb.auth.signOut(); location.hash = ''; showLogin(); });
+$('#btn-logout').addEventListener('click', async () => { await sb.auth.signOut({ scope: 'local' }); location.hash = ''; showLogin(); });
 $('#btn-refresh').addEventListener('click', refreshAll);
 $('#btn-app').href = CFG.APP_URL || '#';
 $('#range').addEventListener('change', (e) => { state.days = Number(e.target.value) || 30; refreshAll(); });
@@ -1627,7 +1652,10 @@ setInterval(async () => {
 window.TMD = { $, $$, esc, nf, ago, fmtDate, call, toast, errBox, lineChart, hbars, src, waLink, sb, switchTab: (n) => switchTab(n) };
 
 // نبدأ بعد ما billing.js يتحمّل
-const start = () => sb.auth.getSession().then(({ data }) => { if (data && data.session) showApp(data.session); else showLogin(); });
+const start = () => sb.auth.getSession().then(({ data, error }) => {
+    if (data && data.session) showApp(data.session);
+    else showLogin(isTempAuthError(error) ? 'مفيش اتصال دلوقتي. لما النت يرجع حمّلي الصفحة تاني (إنتي لسه داخلة).' : '');
+});
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
 </script>
