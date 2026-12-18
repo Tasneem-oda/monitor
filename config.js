@@ -26,6 +26,9 @@ window.TM_DASH_CONFIG = {
     // v60: الـ webhook بتاع workflow "owner-nudges" (التذكير اليومي التلقائي في تبويب 📣 الإشعارات)
     NUDGES_ENDPOINT: 'https://vmi3639126.contaboserver.net/webhook/owner-nudges',
 
+    // v63: الـ webhook بتاع workflow "payment-request" (طلبات الدفع من جوه البرنامج في تبويب 💳 الاشتراكات)
+    PAYREQ_ENDPOINT: 'https://vmi3639126.contaboserver.net/webhook/payment-request',
+
     // v33: لينك مجموعة واتساب المدرسين (زرار جاهز في الإشعارات)
     COMMUNITY_URL: 'https://chat.whatsapp.com/LRWtf3mTrmBK6CA0FBwg3I',
 
