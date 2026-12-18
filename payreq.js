@@ -1,5 +1,5 @@
 /**
- * payreq.js — v63: طلبات الدفع من جوه البرنامج (فودافون كاش / إنستاباي + صورة التحويل)
+ * payreq.js — v63 (+v64: تحويلات المحفظة اللي ماطابقتش): طلبات الدفع من جوه البرنامج (فودافون كاش / إنستاباي + صورة التحويل)
  * بيظهر أول تبويب "الاشتراكات"، و«وصل — فعّلي» بيفعّل الاشتراك بنفس billing_activate.
  * بيكلّم workflow "payment-request" ← دالة payment_request_api (DB_payment_requests.sql)
  */
@@ -18,14 +18,14 @@ const TZ = 'Africa/Cairo';
 const dt = (t) => t ? new Date(t).toLocaleString('ar-EG', { timeZone: TZ, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—';
 const ago = (t) => { const m = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60000)); if (m < 60) return `من ${nf(m)} دقيقة`; const h = Math.round(m / 60); if (h < 24) return `من ${nf(h)} ساعة`; return `من ${nf(Math.round(h / 24))} يوم`; };
 
-const P = { pending: null, recent: null, loading: null, err: null, open: {}, busy: {}, urls: {}, seen: null, done: {} };
+const P = { pending: null, recent: null, unmatched: null, wallet: null, lastSms: null, linkSel: {}, loading: null, err: null, open: {}, busy: {}, urls: {}, seen: null, done: {} };
 const api = (action, extra) => call('payreq', { action, ...(extra || {}) }, CFG.PAYREQ_ENDPOINT);
 
 async function load() {
     if (P.loading) return P.loading;
     P.loading = api('admin_list').then((r) => {
         const before = P.pending ? new Set(P.pending.map((x) => x.id)) : null;
-        P.pending = r.pending || []; P.recent = r.recent || []; P.err = null;
+        P.pending = r.pending || []; P.recent = r.recent || []; P.unmatched = r.unmatched || []; P.wallet = r.wallet_recent || []; P.lastSms = r.last_sms_at || null; P.err = null;
         badge();
         if (before) { const fresh = P.pending.filter((x) => !before.has(x.id)); if (fresh.length) toast(`💳 طلب دفع جديد من ${fresh[0].teacher ? fresh[0].teacher.name : 'مدرس'}`); }
     }).catch((e) => { P.err = e; throw e; }).finally(() => { P.loading = null; });
@@ -33,7 +33,7 @@ async function load() {
 }
 function badge() {
     const el = $('#cnt-payreq'); if (!el || !P.pending) return;
-    const n = P.pending.length; el.hidden = !n; el.textContent = nf(n);
+    const n = P.pending.length + (P.unmatched ? P.unmatched.length : 0); el.hidden = !n; el.textContent = nf(n);
     const base = document.title.replace(/^\(\d+\)\s*/, '');
     document.title = n ? `(${n}) ${base}` : base;
 }
@@ -98,6 +98,7 @@ function render(box) {
     box.innerHTML = `<div class="bl-head"><h3 style="margin:0">💳 طلبات الدفع ${P.pending.length ? `<span class="tag bad">${nf(P.pending.length)} مستني</span>` : ''}</h3>
             <button class="btn sm" type="button" data-reload>↻ تحديث</button></div>
         ${P.pending.length ? `<div class="pr-list">${P.pending.map(card).join('')}</div>` : '<p class="sub" style="margin:10px 0 0">مفيش طلبات مستنية دلوقتي ✓ أول ما مدرس يبعت تحويل هيظهر هنا وفي الجرس.</p>'}
+        ${walletBlock()}
         ${P.recent && P.recent.length ? `<details class="bl-more" ${Object.keys(P.done).length ? 'open' : ''}><summary>آخر الطلبات اللي اتراجعت (${nf(P.recent.length)})</summary>
             <div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>الوقت</th><th>المدرس</th><th>الباقة</th><th>المبلغ</th><th>من</th><th>الحالة</th><th></th></tr></thead>
             <tbody>${P.recent.map(doneRow).join('')}</tbody></table></div></details>` : ''}`;
@@ -105,6 +106,9 @@ function render(box) {
 }
 function bind(box) {
     const rl = $('[data-reload]', box); if (rl) rl.addEventListener('click', () => refresh(box, true));
+    $$('[data-link-sel]', box).forEach((sel) => sel.addEventListener('change', () => { P.linkSel[sel.dataset.linkSel] = sel.value; }));
+    $$('[data-link]', box).forEach((b) => b.addEventListener('click', () => linkMsg(box, b.dataset.link)));
+    $$('[data-ignore]', box).forEach((b) => b.addEventListener('click', () => ignoreMsg(box, b.dataset.ignore)));
     $$('[data-cp]', box).forEach((b) => b.addEventListener('click', async () => { try { await navigator.clipboard.writeText(b.dataset.cp); toast('اتنسخ ✓'); } catch (e) { toast(b.dataset.cp); } }));
     $$('[data-view]', box).forEach((b) => b.addEventListener('click', async () => { try { window.open(await proofUrl(b.dataset.view), '_blank', 'noopener'); } catch (e) { toast('الصورة مش متاحة'); } }));
     $$('[data-img]', box).forEach(async (el) => {
@@ -123,6 +127,51 @@ function bind(box) {
         const ri = $('[data-reason-in]', c); if (ri) ri.addEventListener('input', () => { f.reason = ri.value; $$('[data-reason]', c).forEach((b) => b.classList.remove('on')); });
         const rg = $('[data-reject-go]', c); if (rg) rg.addEventListener('click', () => reject(box, id));
     });
+}
+
+// ============================================================ تحويلات المحفظة (v64)
+const srcName = (m) => (m.source === 'vodafone_cash' ? 'فودافون كاش' : 'إنستاباي');
+const fromTxt = (m) => esc(m.source === 'vodafone_cash' ? (m.sender_phone || '') : (m.sender_name || ''));
+function walletBlock() {
+    const um = P.unmatched || []; const pend = P.pending || [];
+    const health = P.lastSms ? `آخر رسالة محفظة وصلت ${ago(P.lastSms)}` : 'لسه مفيش رسايل محفظة وصلت من الموبايل';
+    const reqOpt = (m) => {
+        const cands = (m.candidates || []).map(String);
+        const sorted = pend.slice().sort((a, b) => (cands.includes(b.id) - cands.includes(a.id)) || (Math.abs(Number(a.price) - Number(m.amount)) - Math.abs(Number(b.price) - Number(m.amount))));
+        const sel = P.linkSel[m.id] || (cands.length === 1 ? cands[0] : '');
+        return `<select class="inp" data-link-sel="${esc(m.id)}" style="flex:1 1 220px"><option value="">اختاري طلب الدفع بتاعه…</option>${sorted.map((r) => `<option value="${esc(r.id)}" ${r.id === sel ? 'selected' : ''}>${cands.includes(r.id) ? '⭐ ' : ''}${esc((r.teacher && r.teacher.name) || '')} · ${money(r.price)} · ${esc(METHOD[r.method] || '')} ${esc(r.sender)}</option>`).join('')}</select>`;
+    };
+    return `<div class="pr-wallet"><div class="bl-head" style="margin:16px 0 6px"><h3 style="margin:0">💸 تحويلات مش مطابقة ${um.length ? `<span class="tag bad">${nf(um.length)}</span>` : ''}</h3><span class="pr-ago">📱 ${esc(health)}</span></div>
+        <p class="sub" style="margin:0 0 8px">فلوس وصلت المحفظة ومالقيناش طلب دفع مطابق ليها. <b>مابتتحسبش في إيرادات الاشتراكات</b> غير لو ربطتيها بطلب.</p>
+        ${um.length ? `<div class="pr-list">${um.map((m) => `<div class="pr-um" data-mid="${esc(m.id)}">
+            <div class="pr-top"><b>${money(m.amount)} <small>${srcName(m)}</small></b><span class="pr-ago">${dt(m.received_at)}</span></div>
+            <div class="pr-kv"><span>من</span><b dir="ltr">${fromTxt(m)}</b>${m.reference ? `<span>· رقم العملية</span><b dir="ltr">${esc(m.reference)}</b>` : ''}</div>
+            ${m.note ? `<div class="bl-warn">${esc(m.note)}</div>` : ''}
+            ${pend.length ? `<div class="bl-row" style="margin-top:8px">${reqOpt(m)}<button class="btn sm solid" type="button" data-link="${esc(m.id)}" ${P.busy[m.id] ? 'disabled' : ''}>اربطي وفعّلي</button></div>` : '<p class="sub" style="margin:6px 0 0">مفيش طلبات مستنية تتربط بيه دلوقتي.</p>'}
+            <div class="bl-row" style="margin-top:6px"><button class="linkbtn" type="button" data-ignore="${esc(m.id)}">مش فلوس اشتراك (شيليه من هنا)</button></div>
+        </div>`).join('')}</div>` : '<p class="sub" style="margin:0">مفيش ✓</p>'}
+        ${(P.wallet || []).length ? `<details class="bl-more"><summary>آخر رسايل المحفظة (${nf(P.wallet.length)})</summary><div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>الوقت</th><th>المبلغ</th><th>من</th><th>الحالة</th></tr></thead><tbody>
+            ${P.wallet.map((m) => `<tr><td>${dt(m.received_at)}</td><td class="num">${money(m.amount)}</td><td>${srcName(m)} <span dir="ltr" class="mute">${fromTxt(m)}</span></td>
+            <td>${m.status === 'matched' ? `<span class="tag good">اتطابق</span> ${esc(m.teacher || '')}` : `<span class="tag mute">اتشال</span> <small class="mute">${esc(m.note || '')}</small>`}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
+    </div>`;
+}
+async function linkMsg(box, mid) {
+    const m = (P.unmatched || []).find((x) => x.id === mid); const rid = P.linkSel[mid] || ((m && (m.candidates || []).length === 1) ? String(m.candidates[0]) : '');
+    if (!m || P.busy[mid]) return;
+    if (!rid) { toast('اختاري طلب الدفع الأول'); return; }
+    const r = (P.pending || []).find((x) => x.id === rid);
+    if (r && (Number(m.amount) < Number(r.price) || r.method !== m.source) && !window.confirm(`${Number(m.amount) < Number(r.price) ? `المبلغ (${money(m.amount)}) أقل من سعر الباقة (${money(r.price)}). ` : ''}${r.method !== m.source ? 'وطريقة الدفع مختلفة. ' : ''}تفعّلي برضه؟`)) return;
+    P.busy[mid] = true; render(box);
+    try { await api('admin_link', { id: rid, message_id: mid }); toast('اتربط واتفعّل ✓'); if (window.TMBilling) window.TMBilling.reset(); await load().catch(() => {}); }
+    catch (e) { if (e.message !== 'AUTH') toast(e.message); }
+    P.busy[mid] = false; render(box);
+}
+async function ignoreMsg(box, mid) {
+    const reason = window.prompt('التحويل ده هيتشال من القايمة ومش هيتحسب في الاشتراكات. ملاحظة (اختياري):', '');
+    if (reason === null) return;
+    try { await api('admin_ignore', { message_id: mid, reason }); toast('اتشال ✓'); await load().catch(() => {}); }
+    catch (e) { if (e.message !== 'AUTH') toast(e.message); }
+    render(box);
 }
 
 // ============================================================ العمليات
@@ -199,6 +248,8 @@ css.textContent = `
 .pr-no-o { color: var(--bad); }
 .pr-no { background: var(--bad); color: #fff; border-color: var(--bad); }
 .mute { color: var(--ink3); }
+.pr-um { border: 1px dashed #E2B8B0; background: #FFF8F6; border-radius: 12px; padding: 10px 12px; }
+.pr-wallet { border-top: 1px solid var(--line); margin-top: 14px; }
 `;
 document.head.appendChild(css);
 })();
