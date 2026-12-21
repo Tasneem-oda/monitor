@@ -2,3 +2,7 @@
 exclude:
   - scripts
   - ops
+  - docs
+  - ARCHITECTURE.md
+  - AGENTS.md
+  - CLAUDE.md
