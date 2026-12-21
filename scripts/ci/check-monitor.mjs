@@ -71,7 +71,7 @@ csvLost.length ? bad(`حماية CSV اتشالت من: ${csvLost.join(', ')}`) 
 
 // 6) ملفات التشغيل مش بتتنشر على GitHub Pages
 let jk = ''; try { jk = read('_config.yml'); } catch { /* */ }
-['scripts', 'ops'].every((x) => new RegExp(`^\\s*-\\s*${x}\\s*$`, 'm').test(jk)) ? ok('_config.yml بيمنع نشر scripts و ops') : bad('_config.yml ناقصه exclude لـ scripts/ops');
+['scripts', 'ops', 'docs', 'ARCHITECTURE\\.md', 'AGENTS\\.md', 'CLAUDE\\.md'].every((x) => new RegExp(`^\\s*-\\s*${x}\\s*$`, 'm').test(jk)) ? ok('_config.yml بيمنع نشر scripts و ops والتوثيق') : bad('_config.yml ناقصه exclude لـ scripts/ops/docs/ملفات التوثيق');
 const envT = files.filter((f) => /(^|\/)\.env($|\.)/.test(f) && !f.endsWith('.env.example'));
 envT.length ? bad(`ملفات env متتبعة: ${envT.join(', ')}`) : ok('مفيش ملفات .env متتبعة');
 

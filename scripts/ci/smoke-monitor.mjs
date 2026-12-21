@@ -33,7 +33,7 @@ for (const m of html.matchAll(/<script[^>]+src="([^"]+)"/g)) {
 }
 
 // 2) ملفات التشغيل مخفية
-for (const p of ['scripts/ci/check-monitor.mjs', 'ops/MONITOR_CONTRACT.html', 'ops/MONITOR_CONTRACT.md', '.env.example', '.github/workflows/monitor-ci.yml']) {
+for (const p of ['scripts/ci/check-monitor.mjs', 'ops/MONITOR_CONTRACT.html', 'ops/MONITOR_CONTRACT.md', '.env.example', '.github/workflows/monitor-ci.yml', 'ARCHITECTURE.html', 'AGENTS.html', 'docs/ADR/001-baseline.html']) {
     try { const r = await get(BASE + p); r.status === 404 ? ok(`${p} مخفي`) : bad(`${p} متاح (${r.status})`); } catch (e) { bad(`${p}: ${e.name}`); }
 }
 
