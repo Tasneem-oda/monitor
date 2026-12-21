@@ -1,0 +1,46 @@
+# فرع المونيتور — فحص بعد النشر على GitHub Pages + فحص دوري كل 6 ساعات. قراءة بس.
+# الرجوع: Revert لآخر PR اتدمج (GitHub Pages بينشر النسخة القديمة لوحده) — مفيش قاعدة بيانات في المونيتور.
+name: monitor-smoke
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '41 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MONITOR_URL: ${{ vars.MONITOR_URL || 'https://tasneem-oda.github.io/monitor/' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: اختبارات الدخان
+        run: node scripts/ci/smoke-monitor.mjs --url "$MONITOR_URL" --wait "$([ '${{ github.event_name }}' = 'push' ] && echo 300 || echo 0)" | tee smoke.log
+      - name: تنبيه تليجرام
+        if: failure()
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -z "$TG_TOKEN" ] || [ -z "$TG_CHAT" ] && { echo "مفيش أسرار تليجرام"; exit 0; }
+          curl -sS -m 15 -o /dev/null "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" --data-urlencode "chat_id=${TG_CHAT}" \
+            --data-urlencode "text=$(printf '🚨 فحص المونيتور فشل\n%s\n%s' "$(grep '❌' smoke.log | head -6)" "$RUN_URL")"
+      - name: Issue
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const fails = (fs.existsSync('smoke.log') ? fs.readFileSync('smoke.log', 'utf8') : '').split('\n').filter((l) => l.startsWith('❌')).join('\n');
+            const title = '🚨 فحص المونيتور فشل';
+            const open = await github.rest.issues.listForRepo({ ...context.repo, state: 'open', labels: 'monitor-smoke' });
+            if (open.data.some((i) => i.title === title)) return;
+            await github.rest.issues.create({ ...context.repo, title, labels: ['monitor-smoke'], body:
+              `\`\`\`\n${fails || '(شوف اللوج)'}\n\`\`\`\n${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}\n\n**الرجوع:** Pull requests ← آخر PR اتدمج على main ← Revert ← Merge. GitHub Pages هينشر النسخة القديمة خلال دقايق.` });

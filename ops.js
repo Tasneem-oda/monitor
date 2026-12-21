@@ -48,6 +48,31 @@ function html(d) {
     const k = d.ai || {};
     const books = d.books || {};
     const del = Array.isArray(d.deletions) ? d.deletions : [];
+
+    // DevOps: صحة النظام (TM Health Watch في n8n كل 15 دقيقة) — محتاج ops/sql/06 في قاعدة البيانات
+    const hl = d.health;
+    const HN = { app_up: 'الموقع', app_home: 'الصفحة الرئيسية', app_headers: 'رؤوس الحماية', app_seo: 'robots/جوجل', app_deploy: 'النسخة = main', app_test: 'معاينة test', monitor_up: 'المونيتور', supabase_auth: 'تسجيل الدخول', api_guard: 'حماية الـ API', db: 'قاعدة البيانات', reminders_job: 'تذكيرات الحصص', notifications_job: 'الإشعارات', app_traffic: 'نشاط المدرسين', error_spike: 'أخطاء n8n', outbox: 'الأوفلاين', deletions: 'حذف الحسابات', locked_now: 'مقفولين (اشتراك خلص)' };
+    if (hl === undefined || (hl && hl.error)) {
+        out.push(`<div class="card"><h3>🩺 صحة النظام</h3><p class="sub">${hl && hl.error ? 'لسه مش متاح: ' + esc(hl.error) + ' — ' : ''}محتاج تشغيل <b>06_audit_and_health.sql</b> في قاعدة البيانات. الفحص نفسه شغال في n8n (TM Health Watch) وبيبعت تليجرام لو فيه مشكلة.</p></div>`);
+    } else {
+        const last = hl.last || {};
+        const ch = last.checks || {};
+        const age = last.at ? Math.round((Date.now() - new Date(last.at).getTime()) / 60000) : null;
+        out.push(`<div class="card"><h3>🩺 صحة النظام ${last.ok ? '<span class="op-ok">✅ كله تمام</span>' : `<span class="op-bad">❌ ${nf((last.failed || []).length)} مشكلة</span>`}</h3>
+            <p class="sub">آخر فحص ${age === null ? '—' : `من ${nf(age)} دقيقة`}${age !== null && age > 40 ? ' <span class="op-bad">(الفحص واقف!)</span>' : ''} · آخر 24 ساعة: ${nf(hl.runs_24h || 0)} فحص، فشل ${nf(hl.fails_24h || 0)}</p>
+            <div class="op-k">${Object.keys(HN).filter((x) => ch[x]).map((x) => `<div class="card"><div class="sub">${esc(HN[x])}</div><div class="num ${ch[x].ok ? 'op-ok' : (ch[x].warn ? 'op-warn' : 'op-bad')}">${ch[x].ok ? '✓' : (ch[x].warn ? '!' : '✗')}</div></div>`).join('')}</div>
+            ${(hl.fail_log || []).length ? table(['الوقت', 'اللي فشل'], hl.fail_log.slice(0, 10).map((r) => `<tr><td data-l="الوقت">${esc(ago(r.at))}</td><td data-l="اللي فشل">${esc((r.failed || []).map((x) => HN[x] || x).join('، '))}</td></tr>`)) : ''}</div>`);
+    }
+
+    // DevOps: سجل الأحداث الحرجة (اشتراكات/أدمن/طلبات دفع/حذف) — محتاج ops/sql/06
+    const au = d.audit;
+    if (au && !au.error) {
+        const TN = { subscriptions: 'اشتراك', app_admins: 'أدمن', payment_requests: 'طلب دفع', account_deletions: 'حذف حساب' };
+        const ON = { INSERT: 'إضافة', UPDATE: 'تعديل', DELETE: 'مسح' };
+        out.push(`<div class="card"><h3>🧾 سجل الأحداث الحرجة</h3>
+            <p class="sub">${Object.entries(au.by_table || {}).map(([t, n]) => `${esc(TN[t] || t)}: ${nf(n)}`).join(' · ') || 'مفيش أحداث في الفترة دي'}</p>
+            ${table(['الوقت', 'النوع', 'العملية', 'مين', 'اللي اتغيّر'], (au.recent || []).slice(0, 25).map((r) => `<tr><td data-l="الوقت">${esc(ago(r.at))}</td><td data-l="النوع">${esc(TN[r.tbl] || r.tbl)}</td><td data-l="العملية">${esc(ON[r.op] || r.op)}</td><td data-l="مين">${esc(r.actor_email || r.actor || '—')}</td><td data-l="اللي اتغيّر" dir="ltr" style="font-size:12px">${esc(Object.entries(r.changed || {}).map(([k, v]) => `${k}: ${JSON.stringify(v[0])} → ${JSON.stringify(v[1])}`).join(' | ').slice(0, 220))}</td></tr>`))}</div>`);
+    }
     out.push(`<div class="note">كل اللي هنا بيحصل في البرنامج لوحده (السيرفر والتذكيرات والحذف). قراءة بس: مفيش زرار هنا بيغيّر حاجة. آخر ${nf(d.days)} يوم.</div>`);
     out.push(`<div class="op-k">
         <div class="card"><div class="sub">أعطال حقيقية في السيرفر</div><div class="num ${Number(e.real) ? 'op-bad' : 'op-ok'}">${nf(e.real || 0)}</div></div>
