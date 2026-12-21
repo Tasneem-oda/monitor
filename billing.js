@@ -487,7 +487,7 @@ function renderPayments() {
 function exportCsv() {
     const rows = visiblePayments();
     const head = ['اتدفع يوم', 'المدرس', 'الموبايل', 'النوع', 'الخطة', 'المدة', 'الشهور', 'أيام زيادة', 'المبلغ', 'طريقة الدفع', 'من', 'لحد', 'ملاحظة', 'اتلغت', 'سبب الإلغاء'];
-    const cell = (v) => { const s = String(v == null ? '' : v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const cell = (v) => { let s = String(v == null ? '' : v); if (/^[=+@\t\r]/.test(s) || /^-[^\d]/.test(s)) s = `'${s}`; return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };   // Monitor Patch v1 (M2): خلية تبدأ بـ = + - @ ماتتنفذش كمعادلة في Excel
     const lines = [head.join(',')].concat(rows.map((p) => [ymd(p.paid_at), p.name, p.phone ? `'${p.phone}` : '', KINDS[p.kind] || p.kind, planName(p.plan),
         (PERIODS[p.period] || [''])[0], p.months, p.extra_days, p.kind === 'payment' ? p.amount : 0, p.method || '', ymd(p.starts_at), ymd(p.ends_at),
         p.note || '', p.cancelled_at ? ymd(p.cancelled_at) : '', p.cancel_reason || ''].map(cell).join(',')));
