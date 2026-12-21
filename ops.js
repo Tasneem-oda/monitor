@@ -14,6 +14,7 @@
 const D = window.TMD;
 if (!D) { console.error('ops.js لازم يتحمّل بعد index.html'); return; }
 const { $, esc, nf, ago, call, errBox } = D;
+const waLink = D.waLink || ((phone, text) => `https://wa.me/${String(phone || '').replace(/\D/g, '').replace(/^0/, '20')}?text=${encodeURIComponent(text)}`);
 const CFG = window.TM_DASH_CONFIG || {};
 const EP = CFG.OPS_ENDPOINT || String(CFG.ENDPOINT || '').replace(/owner-dashboard$/, 'owner-ops');
 
@@ -74,6 +75,21 @@ function html(d) {
     out.push(part(pd, 'حدود الباقات') || `<div class="card"><h3>🚧 مدرسين وصلوا لحد الباقة</h3><p class="sub">دول أقرب ناس للترقية. (بيظهر بعد تحديث plan-gate اللي بيسجّل الرفض)</p>
         ${table(['السبب', 'مرات', 'مدرسين'], (pd.by_code || []).map((r) => `<tr><td data-l="السبب">${esc(DENIED[r.code] || r.code || '—')}</td><td data-l="مرات" class="num">${nf(r.times)}</td><td data-l="مدرسين" class="num"><b>${nf(r.teachers)}</b></td></tr>`))}
         ${(pd.top_teachers || []).length ? `<p class="sub" style="margin-top:10px">أكتر المدرسين: ${(pd.top_teachers || []).map((t) => `${esc(t.name || 'مدرس')} (${nf(t.times)})`).join('، ')}</p>` : ''}</div>`);
+
+    // G10 (Monitor Patch v2): إشعارات الموبايل — ليه التذكيرات التلقائية مش بتوصل
+    const pu = d.push || {};
+    const PST = { default: 'لسه ماوافقش على الإذن', subscribed: 'مفعّل', blocked: 'قافل الإشعارات من المتصفح', denied: 'قافل الإشعارات من المتصفح', unsupported: 'متصفح مابيدعمش الإشعارات', 'not-subscribed': 'الجهاز مش متسجل', unlinked: 'الجهاز مش مربوط بحسابه', 'sw-broken': 'التطبيق محتاج يتفتح من جديد' };
+    out.push(part(pu, 'إشعارات الموبايل') || `<div class="card"><h3>📱 إشعارات الموبايل (التذكيرات التلقائية)</h3>
+        <p class="sub">التذكيرات بتتبعت كل يوم وبتظهر في الجرس جوه البرنامج للكل. لكن إشعار الموبايل بيوصل بس للي وافق على الإذن على جهازه. ده من آخر 30 يوم (${nf(pu.active30 || 0)} مدرس فتح البرنامج).</p>
+        <div class="op-k">
+            <div class="card"><div class="sub">بيوصلهم فعلًا</div><div class="num op-ok">${nf(pu.delivered || 0)}</div></div>
+            <div class="card"><div class="sub">عمرهم ما وافقوا على الإذن</div><div class="num op-bad">${nf(pu.never_allowed || 0)}</div></div>
+            <div class="card"><div class="sub">قافلينها من المتصفح</div><div class="num op-warn">${nf(pu.blocked || 0)}</div></div>
+            <div class="card"><div class="sub">متصفح مابيدعمش</div><div class="num">${nf(pu.unsupported || 0)}</div></div>
+            <div class="card"><div class="sub">الجهاز مفعّل بس مش مربوط</div><div class="num op-warn">${nf(pu.broken_link || 0)}</div></div>
+        </div>
+        <p class="sub">مدرسين سجّلوا حصص آخر 14 يوم والإشعارات مش واصلالهم (ممكن تبعتيلهم في الجروب: «افتح البرنامج ← الجرس 🔔 ← فعّل التنبيهات»):</p>
+        ${table(['المدرس', 'الحالة', 'الجهاز', 'واتساب'], (pu.need_help || []).map((t) => `<tr><td data-l="المدرس">${esc(t.name || '—')}</td><td data-l="الحالة">${esc(PST[t.status] || t.status || '')}</td><td data-l="الجهاز" dir="ltr">${esc(t.platform || '—')}</td><td data-l="واتساب">${(() => { const u = t.phone && waLink(t.phone, 'أهلًا 🌷 عشان تذكيرات الحصص توصلك على الموبايل: افتح البرنامج ← دوس على الجرس 🔔 ← «فعّل التنبيهات» ← وافق على الإذن.'); return u ? `<a class="btn sm" target="_blank" rel="noopener" href="${esc(u)}">واتساب</a>` : '—'; })()}</td></tr>`))}</div>`);
 
     // G4: الذكاء الاصطناعي
     out.push(part(k, 'الذكاء الاصطناعي') || `<div class="card"><h3>🤖 استهلاك الذكاء الاصطناعي</h3><p class="sub">النهارده: ${nf(k.chat_today || 0)} طلب شات · ${nf(k.gate_ai_today || 0)} طلب عن طريق بوابة الباقات · ${nf(k.ocr_pages_today || 0)} صفحة OCR</p>
