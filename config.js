@@ -29,6 +29,9 @@ window.TM_DASH_CONFIG = {
     // v65: الـ webhook بتاع workflow "owner-reminders" (تبويب 🤖 التذكيرات التلقائية: أرقام كل التذكيرات اللي بتتبعت لوحدها)
     REMINDERS_ENDPOINT: 'https://vmi3639126.contaboserver.net/webhook/owner-reminders',
 
+    // Monitor Patch v1: الـ webhook بتاع workflow "owner-ops" (تبويب 🛠️ التشغيل — قراءة بس)
+    OPS_ENDPOINT: 'https://vmi3639126.contaboserver.net/webhook/owner-ops',
+
     // v63: الـ webhook بتاع workflow "payment-request" (طلبات الدفع من جوه البرنامج في تبويب 💳 الاشتراكات)
     PAYREQ_ENDPOINT: 'https://vmi3639126.contaboserver.net/webhook/payment-request',
 
