@@ -1,0 +1,15 @@
+# DevOps (قسم 1) — فرع المونيتور. المستودع عام: أي سر مايترفعش أبدًا.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+credentials*.json
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+backups/
+*.dump
+*.gpg

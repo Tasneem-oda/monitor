@@ -1,0 +1,8 @@
+# GitHub Pages (Jekyll) — المونيتور. ملفات التشغيل والـ CI مش جزء من الصفحة: مايتنشروش.
+exclude:
+  - scripts
+  - ops
+  - docs
+  - ARCHITECTURE.md
+  - AGENTS.md
+  - CLAUDE.md

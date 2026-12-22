@@ -372,6 +372,7 @@ h2.sec { font-size: 16px; margin: 22px 0 10px; color: var(--ink); }
             <button data-tab="teachers">👩‍🏫 المدرسين <span class="cnt" id="cnt-risk" hidden></span></button>
             <button data-tab="notify">📣 الإشعارات</button>
             <button data-tab="reminders">🤖 التذكيرات التلقائية</button>
+            <button data-tab="ops">🛠️ التشغيل</button>
             <button data-tab="books">📚 مراجعة الكتب <span class="cnt" id="cnt-books" hidden></span></button>
             <button data-tab="games">🎮 مراجعة الألعاب <span class="cnt" id="cnt-games" hidden></span></button>
             <button data-tab="videos">🎬 الشروحات</button>
@@ -403,6 +404,8 @@ h2.sec { font-size: 16px; margin: 22px 0 10px; color: var(--ink); }
         <section class="panel" id="p-notify"><div class="loading">جاري التحميل…</div></section>
         <!-- v65: كل التذكيرات التلقائية في مكان واحد (reminders.js + workflow owner-reminders) -->
         <section class="panel" id="p-reminders"><div class="loading">جاري التحميل…</div></section>
+        <!-- Monitor Patch v1: أعطال السيرفر والتذكيرات المجدولة وحذف الحسابات… (ops.js + workflow owner-ops) -->
+        <section class="panel" id="p-ops"><div class="loading">جاري التحميل…</div></section>
 
         <section class="panel" id="p-books"><div class="loading">جاري التحميل…</div></section>
         <!-- v34: مراجعة ألعاب المدرسين (admin.js) -->
@@ -931,7 +934,7 @@ function renderProblems() {
         <div class="note">كل سطر هنا = حاجة ضايقت مدرس فعلًا. ابدئي باللي <b>عدد المدرسين</b> فيه أكبر. ولو مش فاهمة سطر، ابعتيه زي ما هو للمطوّر.</div>
         <div class="card"><h3>إشارات الإحباط (آخر 7 أيام)</h3><p class="sub">مترتبة بعدد المدرسين اللي اتأثروا</p>
         ${!fr.length ? '<div class="empty">مفيش مشاكل متسجلة الأسبوع ده 🎉</div>' : `<div class="table-wrap"><table class="m-cards"><thead><tr><th>النوع</th><th>الصفحة</th><th>التفاصيل</th><th>كود</th><th>مرات</th><th>مدرسين</th><th>متوسط الوقت</th></tr></thead><tbody>
-            ${fr.map((r) => `<tr><td data-l="النوع">${(kind[r.event] || ['•', r.event]).join(' ')}</td><td data-l="الصفحة">${esc(pageName(r.page))}</td><td data-l="التفاصيل" class="wrap-cell m-full" dir="auto">${esc(r.detail || '—')}</td><td data-l="كود">${esc(r.code || '—')}</td>
+            ${fr.map((r) => `<tr><td data-l="النوع">${esc((kind[r.event] || ['•', r.event]).join(' '))}</td><td data-l="الصفحة">${esc(pageName(r.page))}</td><td data-l="التفاصيل" class="wrap-cell m-full" dir="auto">${esc(r.detail || '—')}</td><td data-l="كود">${esc(r.code || '—')}</td>
                 <td data-l="مرات" class="num">${nf(r.times)}</td><td data-l="مدرسين" class="num"><b>${nf(r.teachers)}</b></td><td data-l="متوسط الوقت" class="num">${r.avg_ms ? `${(r.avg_ms / 1000).toLocaleString('ar-EG', { maximumFractionDigits: 1 })} ث` : '—'}</td></tr>`).join('')}</tbody></table></div>`}
         ${src('<code>v_frustration_7d</code>: أحداث error_shown و js_error و rage_click و api_error و api_slow')}</div>
         <div class="card" style="margin-top:14px"><h3>الطلبات البطيئة أو الفاشلة حسب الخدمة</h3><p class="sub">"بطيء" = أكتر من 4 ثواني. ده اللي بيخلّي المدرس يستنى</p>
@@ -1364,7 +1367,7 @@ function openList(key) {
         });
         $('#lst-csv').addEventListener('click', () => {
             const head = ['الاسم', 'الموبايل', 'الإيميل', 'انضم', 'طلاب', 'حصص 30 يوم', 'كل الحصص', 'أيام نشاط 7', 'أيام نشاط 30', 'آخر ظهور', 'دفع'];
-            const cell = (v) => { const s = String(v == null ? '' : v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+            const cell = (v) => { let s = String(v == null ? '' : v); if (/^[=+@\t\r]/.test(s) || /^-[^\d]/.test(s)) s = `'${s}`; return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };   // Monitor Patch v1 (M2): خلية تبدأ بـ = + - @ ماتتنفذش كمعادلة في Excel
             const lines = [head.join(',')].concat(rows.map((t) => [t.name, t.phone ? `'${t.phone}` : '', t.email || '', (t.created_at || '').slice(0, 10), n0(t.students), n0(t.lessons_saved_30d), n0(t.lessons_total), n0(t.active_days_7d), n0(t.active_days_30d), (t.last_seen || '').slice(0, 10), isPaid(t) ? 'أيوه' : 'لأ'].map(cell).join(',')));
             const a = document.createElement('a');
             a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
@@ -1560,6 +1563,11 @@ async function switchTab(name) {
         else $('#p-reminders').innerHTML = errBox('ملف reminders.js مش موجود جنب index.html.');
         return;
     }
+    if (name === 'ops') {   // Monitor Patch v1
+        if (window.TMOps) window.TMOps.show();
+        else $('#p-ops').innerHTML = errBox('ملف ops.js مش موجود جنب index.html.');
+        return;
+    }
     if (name === 'academies') {   // v58
         if (window.TMAcademies) window.TMAcademies.show();
         else $('#p-academies').innerHTML = errBox('ملف academies.js مش موجود جنب index.html.');
@@ -1587,10 +1595,11 @@ async function refreshAll() {
     if (window.TMAdmin) window.TMAdmin.reset();
     if (window.TMNudges) window.TMNudges.reset();   // v60–v62
     if (window.TMReminders) window.TMReminders.reset();   // v65
+    if (window.TMOps) window.TMOps.reset();   // Monitor Patch v1
     if (window.TMAcademies) window.TMAcademies.reset();
     const btn = $('#btn-refresh'); btn.disabled = true;
     try {
-        if (!['billing', 'notify', 'books', 'academies', 'reminders'].includes(current)) { state.overview = await call('overview'); updateHealthPill(); }
+        if (!['billing', 'notify', 'books', 'academies', 'reminders', 'ops'].includes(current)) { state.overview = await call('overview'); updateHealthPill(); }
         await switchTab(current);
         if (current !== 'goal') refreshGoal().catch(() => { /* الشريط بس */ });
     } catch (e) { if (e.message !== 'AUTH') toast(e.message); }
@@ -1606,11 +1615,11 @@ async function showApp(session) {
     $('#view-login').hidden = true; $('#view-app').hidden = false;
     $('#who').textContent = session.user.email || '';
     const hash = (location.hash || '').slice(1);
-    const first = ['goal', 'overview', 'billing', 'notify', 'books', 'games', 'videos', 'teachers', 'suggestions', 'problems', 'usage', 'live', 'flow', 'metrics', 'reminders'].includes(hash) ? hash : 'goal';
+    const first = ['goal', 'overview', 'billing', 'notify', 'books', 'games', 'videos', 'teachers', 'suggestions', 'problems', 'usage', 'live', 'flow', 'metrics', 'reminders', 'ops'].includes(hash) ? hash : 'goal';
     if (window.TMAdmin) window.TMAdmin.badge();
     if (window.TMPayReq) window.TMPayReq.badge();   // v63: عدد طلبات الدفع المستنية على تبويب الاشتراكات
     if (first !== 'goal') refreshGoal().catch(() => { /* الشريط اللي فوق بس، مش لازم */ });
-    if (first === 'billing' || first === 'notify' || first === 'books' || first === 'reminders') {   // مش محتاجة بيانات التتبع: تفتح على طول
+    if (first === 'billing' || first === 'notify' || first === 'books' || first === 'reminders' || first === 'ops') {   // مش محتاجة بيانات التتبع: تفتح على طول
         switchTab(first);
         call('overview').then((o) => { state.overview = o; updateHealthPill(); }).catch(() => { /* تجاهل */ });
         return;
@@ -1664,6 +1673,7 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 <script src="admin.js"></script>
 <script src="nudges.js"></script>
 <script src="reminders.js"></script>
+<script src="ops.js"></script>
 <script src="academies.js"></script>
 </body>
 </html>
