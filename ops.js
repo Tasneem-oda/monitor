@@ -124,8 +124,24 @@ function html(d) {
     out.push(part(books, 'الكتب') || `<div class="card"><h3>📚 كتب متعطلة في المعالجة</h3><p class="sub">فشلت، أو بقالها أكتر من 15 دقيقة في المعالجة من غير تقدم.</p>
         ${table(['الكتاب', 'المدرس', 'الحالة', 'آخر تحديث', 'الخطأ'], (books.stuck || []).map((b) => `<tr><td data-l="الكتاب">${esc(b.title || '—')}</td><td data-l="المدرس">${esc(b.name || '')}</td><td data-l="الحالة">${esc(b.status || '')} ${b.progress != null ? `(${nf(b.progress)})` : ''}</td><td data-l="آخر تحديث">${esc(ago(b.updated_at))}</td><td data-l="الخطأ" class="op-msg">${esc(b.error || '')}</td></tr>`))}</div>`);
 
-    // G6: حذف الحسابات
-    out.push(part(d.deletions, 'حذف الحسابات') || `<div class="card"><h3>🗑️ حسابات طالبة الحذف</h3><p class="sub">بتتمسح نهائي لوحدها (purge-deleted-accounts كل يوم 3:30 الفجر) لما الميعاد ييجي. لو حد طلب يرجع، المدرس يقدر يلغي الطلب من الإعدادات قبل الميعاد.</p>
+    // G6: حذف الحسابات — v4: كل الطلبات بأسبابها (deletion_requests)، ولو القسم الجديد مش متاح بيرجع للعرض القديم
+    const dr = d.deletion_requests;
+    const RSN = { not_using: 'مش بيستخدم البرنامج كفاية', missing_feature: 'ناقصه ميزة محتاجها', hard_to_use: 'صعب أو مش مفهوم', price: 'الاشتراك غالي', other_app: 'لقى برنامج تاني', temporary: 'بطّل يدرّس (مؤقتًا)', duplicate_account: 'عنده حساب تاني', privacy: 'قلقان على بياناته', other: 'سبب تاني' };
+    const DST = { scheduled: '⏳ مستني المسح', completed: '✅ اتمسح', cancelled: '↩️ اتلغى' };
+    if (dr && !dr.error) {
+        const bs = dr.by_status || {};
+        out.push(`<div class="card"><h3>🗑️ طلبات حذف الحسابات وأسبابها</h3>
+            <p class="sub">المدرس بيختار السبب وبيكتب تفاصيل لو حب. الحساب بيتمسح نهائي في أول تشغيل لـ purge-deleted-accounts (كل يوم 3:30 الفجر) بعد 14 يوم، ويقدر يلغي من الإعدادات قبلها. الحساب اللي اتمسح بيفضل سببه من غير اسمه.</p>
+            <div class="op-k">
+                <div class="card"><div class="sub">مستنيين المسح</div><div class="num op-warn">${nf(bs.scheduled || 0)}</div></div>
+                <div class="card"><div class="sub">اتمسحوا</div><div class="num">${nf(bs.completed || 0)}</div></div>
+                <div class="card"><div class="sub">رجعوا في كلامهم</div><div class="num op-ok">${nf(bs.cancelled || 0)}</div></div>
+                <div class="card"><div class="sub">متأخرين عن المسح</div><div class="num ${dr.stuck ? 'op-bad' : 'op-ok'}">${nf(dr.stuck || 0)}</div></div>
+            </div>
+            ${table(['السبب', 'الكل', 'اتمسحوا', 'مستنيين', 'لغوا', 'كتبوا تفاصيل'], (dr.by_reason || []).map((r) => `<tr><td data-l="السبب"><b>${esc(RSN[r.reason] || r.reason)}</b></td><td data-l="الكل" class="num">${nf(r.total)}</td><td data-l="اتمسحوا" class="num">${nf(r.completed)}</td><td data-l="مستنيين" class="num">${nf(r.scheduled)}</td><td data-l="لغوا" class="num">${nf(r.cancelled)}</td><td data-l="كتبوا تفاصيل" class="num">${nf(r.with_details)}</td></tr>`))}
+            <p class="sub" style="margin-top:12px">كل الطلبات (الأحدث الأول):</p>
+            ${table(['الطلب', 'المدرس', 'السبب', 'التفاصيل', 'الحالة', 'المسح', 'كان عنده'], (dr.recent || []).map((x) => `<tr><td data-l="الطلب">${esc(when(x.requested_at))}</td><td data-l="المدرس">${x.name ? `${esc(x.name)}<div class="sub" dir="ltr">${esc(x.email || '')}</div>` : '<span class="sub">الحساب اتمسح</span>'}</td><td data-l="السبب">${esc(RSN[x.reason] || x.reason || '—')}</td><td data-l="التفاصيل" class="op-msg">${esc(x.details || '—')}</td><td data-l="الحالة">${esc(DST[x.status] || x.status || '')}${x.stuck ? ' <span class="op-bad">متأخر!</span>' : ''}${x.error ? `<div class="op-bad op-msg">${esc(x.error)}</div>` : ''}</td><td data-l="المسح">${esc(x.status === 'completed' ? when(x.completed_at) : (x.status === 'scheduled' ? when(x.purge_at) : '—'))}</td><td data-l="كان عنده" class="sub">${nf(x.students || 0)} طالب · ${nf(x.lessons || 0)} حصة · ${nf(x.age_days || 0)} يوم · ${esc(x.plan || '')}</td></tr>`))}</div>`);
+    } else out.push(part(d.deletions, 'حذف الحسابات') || `<div class="card"><h3>🗑️ حسابات طالبة الحذف</h3><p class="sub">بتتمسح نهائي لوحدها (purge-deleted-accounts كل يوم 3:30 الفجر) لما الميعاد ييجي. لو حد طلب يرجع، المدرس يقدر يلغي الطلب من الإعدادات قبل الميعاد.</p>
         ${table(['المدرس', 'الإيميل', 'هيتمسح', 'فاضل'], del.map((x) => `<tr><td data-l="المدرس">${esc(x.name || '—')}</td><td data-l="الإيميل" dir="ltr">${esc(x.email || '')}</td><td data-l="هيتمسح">${esc(when(x.scheduled_for))}</td><td data-l="فاضل" class="num ${Number(x.hours_left) < 48 ? 'op-warn' : ''}">${nf(Math.max(0, Number(x.hours_left) || 0))} س</td></tr>`))}</div>`);
 
     // G8 + G9
